@@ -7,7 +7,12 @@ import {
   authorizeMarketingAdmin,
   marketingAuthError,
 } from "@/libs/marketingAdmin";
-import { publishMarketingDispatch } from "@/libs/marketingQueue";
+import {
+  assertMarketingQueueConfigured,
+  publishMarketingDispatch,
+} from "@/libs/marketingQueue";
+import { assertMarketingBroadcastConfigured } from "@/libs/resendMarketing";
+import MarketingCampaignRecipient from "@/models/marketingCampaignRecipient";
 
 const sendSchema = z.object({
   scheduledAt: z.string().datetime().optional(),
@@ -57,6 +62,31 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       );
     }
 
+    if (campaignToSend.providerBroadcastId) {
+      return NextResponse.json(
+        { error: "This campaign already has a Resend Broadcast. It cannot be sent again." },
+        { status: 409 }
+      );
+    }
+
+    const recipientProgress = await MarketingCampaignRecipient.exists({
+      campaign: id,
+      $or: [{ attempts: { $gt: 0 } }, { status: { $ne: "pending" } }],
+    });
+    if (
+      campaignToSend.sentCount > 0 ||
+      campaignToSend.batchNumber > 0 ||
+      recipientProgress
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "This campaign has existing delivery progress. Reconcile its previous delivery before starting it again.",
+        },
+        { status: 409 }
+      );
+    }
+
     const requestedDate = parsed.data.scheduledAt
       ? new Date(parsed.data.scheduledAt)
       : new Date();
@@ -72,11 +102,27 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       );
     }
 
+    try {
+      assertMarketingQueueConfigured();
+      assertMarketingBroadcastConfigured();
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Campaign delivery queue is not configured.",
+        },
+        { status: 503 }
+      );
+    }
+
     const campaign = await MarketingCampaign.findOneAndUpdate(
       { _id: id, status: { $in: ["draft", "scheduled"] } },
       {
         $set: {
           status: "scheduled",
+          deliveryProvider: "resend_broadcast",
           scheduledAt,
           lastError: "",
           recipientCount: 0,
@@ -89,6 +135,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           clickedCount: 0,
           batchNumber: 0,
         },
+        $unset: {
+          providerBroadcastId: 1,
+          resendSegmentId: 1,
+          resendContactImportId: 1,
+        },
       },
       { new: true }
     );
@@ -98,6 +149,12 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         { status: 409 }
       );
     }
+
+    await MarketingCampaignRecipient.deleteMany({
+      campaign: campaign._id,
+      status: "pending",
+      attempts: 0,
+    });
 
     if (isScheduled) {
       try {

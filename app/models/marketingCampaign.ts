@@ -24,6 +24,11 @@ export const MARKETING_CAMPAIGN_STATUSES = [
 export type MarketingCampaignStatus =
   (typeof MARKETING_CAMPAIGN_STATUSES)[number];
 
+export const MARKETING_DELIVERY_PROVIDERS = [
+  "resend_broadcast",
+  "resend_batch_legacy",
+] as const;
+
 export interface IMarketingCampaign extends Document {
   name: string;
   subject: string;
@@ -38,6 +43,10 @@ export interface IMarketingCampaign extends Document {
   countries: string[];
   cities: string[];
   status: MarketingCampaignStatus;
+  deliveryProvider?: (typeof MARKETING_DELIVERY_PROVIDERS)[number];
+  providerBroadcastId?: string;
+  resendSegmentId?: string;
+  resendContactImportId?: string;
   scheduledAt?: Date;
   sentAt?: Date;
   recipientCount: number;
@@ -82,6 +91,13 @@ const MarketingCampaignSchema = new Schema<IMarketingCampaign>(
       default: "draft",
       index: true,
     },
+    deliveryProvider: {
+      type: String,
+      enum: MARKETING_DELIVERY_PROVIDERS,
+    },
+    providerBroadcastId: { type: String, sparse: true, unique: true },
+    resendSegmentId: String,
+    resendContactImportId: String,
     scheduledAt: Date,
     sentAt: Date,
     recipientCount: { type: Number, default: 0 },

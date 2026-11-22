@@ -73,6 +73,7 @@ export async function findEligibleCustomers(
     role: "customer",
     isActive: { $ne: false },
     email: { $exists: true, $ne: "" },
+    marketingConsent: true,
     $or: [
       { marketingUnsubscribedAt: { $exists: false } },
       { marketingUnsubscribedAt: null },
@@ -119,6 +120,7 @@ export async function findEligibleCustomerPage(options: {
     role: "customer",
     isActive: { $ne: false },
     email: { $exists: true, $ne: "" },
+    marketingConsent: true,
     $or: [
       { marketingUnsubscribedAt: { $exists: false } },
       { marketingUnsubscribedAt: null },

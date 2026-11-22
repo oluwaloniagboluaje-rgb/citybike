@@ -11,20 +11,39 @@ let qstashClient: Client | null = null;
 function getQStashClient(): Client {
   const token = process.env.QSTASH_TOKEN;
   if (!token) {
-    throw new Error("Campaign scheduling requires QSTASH_TOKEN.");
+    throw new Error(
+      "Campaign delivery requires QSTASH_TOKEN. Set it in .env.local for local development or in your hosting environment."
+    );
   }
   if (!qstashClient) qstashClient = new Client({ token });
   return qstashClient;
 }
 
+export function assertMarketingQueueConfigured(): void {
+  getQStashClient();
+  getMarketingDispatchUrl();
+
+  const missingSigningKeys = [
+    "QSTASH_CURRENT_SIGNING_KEY",
+    "QSTASH_NEXT_SIGNING_KEY",
+  ].filter((key) => !process.env[key]);
+  if (missingSigningKeys.length) {
+    throw new Error(
+      `Campaign delivery requires ${missingSigningKeys.join(" and ")} for dispatch verification. Set them in .env.local for local development or in your hosting environment.`
+    );
+  }
+}
+
 export function getMarketingDispatchUrl(): string {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
   if (!baseUrl) {
-    throw new Error("Campaign scheduling requires NEXT_PUBLIC_APP_URL.");
+    throw new Error(
+      "Campaign delivery requires NEXT_PUBLIC_APP_URL. Set it to the app's public URL."
+    );
   }
   const url = new URL("/api/marketing/dispatch", baseUrl);
   if (url.protocol !== "https:" && url.hostname !== "localhost") {
-    throw new Error("Campaign dispatch requires an HTTPS app URL.");
+    throw new Error("Campaign dispatch requires an HTTPS app URL (except localhost).");
   }
   return url.toString();
 }

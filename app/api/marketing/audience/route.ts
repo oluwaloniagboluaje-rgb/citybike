@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
         role: "customer",
         isActive: { $ne: false },
         email: { $exists: true, $ne: "" },
+        marketingConsent: true,
         $or: [
           { marketingUnsubscribedAt: { $exists: false } },
           { marketingUnsubscribedAt: null },

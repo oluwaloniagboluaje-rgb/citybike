@@ -8,6 +8,7 @@ import {
   resolveUserRole,
 } from "@/libs/auth";
 import { sendMail, getWelcomeEmail } from "@/libs/mailer";
+import { syncMarketingContactConsent } from "@/libs/resendMarketing";
 import { z } from "zod";
 
 const registerSchema = z.object({
@@ -68,6 +69,18 @@ export async function POST(req: NextRequest) {
       vehicleType: effectiveRole === "driver" ? vehicleType : undefined,
       isAvailable: effectiveRole === "driver" ? true : undefined,
     });
+
+    if (effectiveRole === "customer" && marketingConsent) {
+      try {
+        await syncMarketingContactConsent({
+          email: user.email,
+          name: user.name,
+          consented: true,
+        });
+      } catch (error) {
+        console.error("Marketing contact creation failed:", error);
+      }
+    }
 
     try {
       const welcome = getWelcomeEmail(user.name, user.role);

@@ -11,6 +11,8 @@ export interface MarketingEmailContent {
 
 const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL || "https://citybikelogistic.com";
+export const RESEND_UNSUBSCRIBE_PLACEHOLDER =
+  "{{{RESEND_UNSUBSCRIBE_URL}}}";
 
 function escapeHtml(value: string): string {
   return value
@@ -40,7 +42,10 @@ export function renderMarketingEmail(
   const imageUrl = safeHttpUrl(content.imageUrl);
   const imageLink = safeHttpUrl(content.imageLink);
   const ctaUrl = safeHttpUrl(content.ctaUrl);
-  const unsubscribe = safeHttpUrl(unsubscribeUrl);
+  const unsubscribe =
+    unsubscribeUrl === RESEND_UNSUBSCRIBE_PLACEHOLDER
+      ? RESEND_UNSUBSCRIBE_PLACEHOLDER
+      : safeHttpUrl(unsubscribeUrl);
   const image = imageUrl
     ? `<img src="${escapeHtml(imageUrl)}" alt="CityBike Logistics promotion" style="display:block;width:100%;height:auto;border:0;border-radius:12px;" />`
     : "";
@@ -81,7 +86,7 @@ export function renderMarketingEmail(
             <a href="mailto:info@citybikelogistics.com" style="color:#c2410c;">info@citybikelogistics.com</a> ·
             <a href="tel:+2349152661473" style="color:#c2410c;">0915 266 1473</a><br />
             You are receiving this message because you agreed to receive marketing emails from CityBike Logistics.
-            ${unsubscribe ? `<br /><a href="${escapeHtml(unsubscribe)}" style="color:#737373;">Unsubscribe from marketing emails</a>` : ""}
+            ${unsubscribe ? `<br /><a href="${unsubscribe === RESEND_UNSUBSCRIBE_PLACEHOLDER ? unsubscribe : escapeHtml(unsubscribe)}" style="color:#737373;">Unsubscribe from marketing emails</a>` : ""}
           </td></tr>
         </table>
       </td></tr>
