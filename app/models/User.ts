@@ -15,6 +15,9 @@ export interface IUser extends Document {
   marketingConsent?: boolean;
   marketingConsentAt?: Date;
   marketingUnsubscribedAt?: Date;
+  walletBalanceKobo?: number;
+  referralCode?: string;
+  referredBy?: mongoose.Types.ObjectId;
   resetPasswordTokenHash?: string;
   resetPasswordExpires?: Date;
   createdAt: Date;
@@ -61,6 +64,24 @@ const UserSchema = new Schema<IUser>(
     },
     marketingConsentAt: Date,
     marketingUnsubscribedAt: Date,
+    walletBalanceKobo: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
+    referralCode: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      unique: true,
+      sparse: true,
+    },
+    referredBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+    },
     resetPasswordTokenHash: String,
     resetPasswordExpires: Date,
   },

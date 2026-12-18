@@ -3,14 +3,21 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import ShipmentQuoteForm from "@/components/quote/ShipmentQuoteForm";
+import MarketingPreferences from "@/components/account/MarketingPreferences";
+import WalletReferralPanel from "@/components/account/WalletReferralPanel";
+import RaiseConcernPanel from "@/components/account/RaiseConcernPanel";
+import CustomerNotificationCenter from "@/components/account/CustomerNotificationCenter";
 import {
   CreditCard,
+  Gift,
   Home,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   PackageSearch,
   Settings,
   ShieldAlert,
@@ -18,12 +25,22 @@ import {
   Trash2,
   UserCircle2,
   X,
+  Wallet,
 } from "lucide-react";
 
-type OffcanvasView = "menu" | "faqs" | "quote" | "profile" | "settings";
+type OffcanvasView =
+  | "menu"
+  | "faqs"
+  | "quote"
+  | "profile"
+  | "settings"
+  | "wallet"
+  | "referrals"
+  | "concerns";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
+  const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [offcanvasView, setOffcanvasView] = useState<OffcanvasView>("menu");
@@ -45,6 +62,28 @@ export default function Navbar() {
     { label: "Track Package", href: "/track", icon: PackageSearch },
     { label: "Dashboard", href: dashboardHref, icon: LayoutDashboard },
     { label: "Orders", href: dashboardHref, icon: ShoppingBag },
+    ...(user?.role === "customer"
+      ? [
+          {
+            label: "Delivery wallet",
+            href: "#",
+            icon: Wallet,
+            view: "wallet",
+          },
+          {
+            label: "Refer & earn",
+            href: "#",
+            icon: Gift,
+            view: "referrals",
+          },
+          {
+            label: "Raise a concern",
+            href: "#",
+            icon: MessageCircle,
+            view: "concerns",
+          },
+        ]
+      : []),
     { label: "Profile", href: "#", icon: UserCircle2, view: "profile" },
     { label: "Settings", href: "#", icon: Settings, view: "settings" },
   ];
@@ -82,6 +121,27 @@ export default function Navbar() {
       // Ignore localStorage write failures.
     }
   }, [profileImage]);
+
+  useEffect(() => {
+    function openCustomerPanel(event: Event) {
+      if (user?.role !== "customer") return;
+      const requestedView = (event as CustomEvent<string>).detail;
+      if (
+        requestedView !== "profile" &&
+        requestedView !== "wallet" &&
+        requestedView !== "referrals" &&
+        requestedView !== "concerns"
+      ) {
+        return;
+      }
+      setOffcanvasView(requestedView);
+      setMobileMenuOpen(true);
+    }
+
+    window.addEventListener("citybike:customer-panel", openCustomerPanel);
+    return () =>
+      window.removeEventListener("citybike:customer-panel", openCustomerPanel);
+  }, [user?.role]);
 
   const profileInitials = user
     ? user.name
@@ -215,6 +275,7 @@ export default function Navbar() {
             width={36}
             height={36}
             className="h-16 w-auto"
+            style={{ width: "auto" }}
             priority
           />
           <span>
@@ -281,22 +342,26 @@ export default function Navbar() {
           )}
         </div>
 
-        <button
-          type="button"
-          aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-          className="inline-flex items-center justify-center rounded-md p-2 text-neutral-200"
-          onClick={() => {
-            setMobileMenuOpen((open) => {
-              const next = !open;
-              if (!next) {
-                setOffcanvasView("menu");
-              }
-              return next;
-            });
-          }}
-        >
-          {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
+        <div className="flex items-center gap-2">
+          {user?.role === "customer" &&
+            pathname === "/dashboard/customer" && <CustomerNotificationCenter />}
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            className="inline-flex items-center justify-center rounded-md p-2 text-neutral-200"
+            onClick={() => {
+              setMobileMenuOpen((open) => {
+                const next = !open;
+                if (!next) {
+                  setOffcanvasView("menu");
+                }
+                return next;
+              });
+            }}
+          >
+            {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
+        </div>
       </div>
 
       {mobileMenuOpen && (
@@ -602,6 +667,40 @@ export default function Navbar() {
                       </p>
                     ) : null}
                   </div>
+                  {user?.role === "customer" && <MarketingPreferences />}
+                </div>
+              ) : offcanvasView === "wallet" ? (
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    onClick={() => setOffcanvasView("menu")}
+                    className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+                  >
+                    ← Back to menu
+                  </button>
+                  <WalletReferralPanel section="wallet" />
+                </div>
+              ) : offcanvasView === "referrals" ? (
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    onClick={() => setOffcanvasView("menu")}
+                    className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+                  >
+                    ← Back to menu
+                  </button>
+                  <WalletReferralPanel section="referrals" />
+                </div>
+              ) : offcanvasView === "concerns" ? (
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    onClick={() => setOffcanvasView("menu")}
+                    className="text-sm font-medium text-neutral-600 hover:text-neutral-900"
+                  >
+                    ← Back to menu
+                  </button>
+                  <RaiseConcernPanel />
                 </div>
               ) : offcanvasView === "faqs" ? (
                 <div className="space-y-4">

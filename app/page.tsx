@@ -11,7 +11,6 @@ import {
   Bike,
 } from "lucide-react";
 import ReviewsSection from "@/components/reviews/ReviewsSection";
-
 export default function Home() {
   return (
     <div>

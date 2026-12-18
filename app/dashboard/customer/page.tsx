@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
@@ -13,33 +13,32 @@ import {
 } from "@/types";
 import StatusBadge from "@/components/ui/statusbadge";
 import {
+  Home,
   Plus,
   MapPin,
   MessageCircle,
+  Package,
+  PackageSearch,
   PackageCheck,
   Truck,
   Plane,
   Boxes,
+  UserCircle2,
 } from "lucide-react";
 import { uploadPaymentProof } from "@/libs/uploadPaymentProof";
-import { geocodeAddress } from "@/libs/geocode";
+import { geocodeAddressOptional } from "@/libs/geocode";
 import {
-  groupByDate,
-  filterOrdersByDate,
-  DateFilterValue,
-} from "@/libs/dateGroups";
-import OrderDateFilter from "@/components/orders/OrderDateFilter";
-import MarketingPreferences from "@/components/account/MarketingPreferences";
+  INTERSTATE_DELIVERY_DESTINATIONS,
+} from "@/libs/pricing";
 
 // Company WhatsApp line.
 const WHATSAPP_NUMBER = "2349152661473";
 
 /**
- * Only these services use the WhatsApp pricing flow.
+ * Local deliveries are still priced and arranged through WhatsApp.
  */
 const WHATSAPP_PRICED_TYPES = new Set<ServiceType>([
   "local",
-  "interstate",
 ]);
 
 /**
@@ -50,6 +49,15 @@ const COMPLETED_STATUSES = new Set([
   "delivery_confirmed",
   "delivered_by_courier",
 ]);
+
+function getDashboardDateLabel() {
+  return new Intl.DateTimeFormat("en-NG", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Africa/Lagos",
+  }).format(new Date());
+}
 
 /**
  * ---------------------------------------------------------
@@ -241,8 +249,10 @@ export default function CustomerDashboard() {
 
   const [orders, setOrders] = useState<OrderClient[]>([]);
   const [showForm, setShowForm] = useState(false);
-  const [dateFilter, setDateFilter] =
-    useState<DateFilterValue>("today");
+  const [paymentNotice, setPaymentNotice] = useState("");
+  const paymentCallbackHandled = useRef(false);
+  const [shipmentView, setShipmentView] = useState<"active" | "past">("active");
+  const [showAllShipments, setShowAllShipments] = useState(false);
 
   useEffect(() => {
     if (!loading && (!user || user.role !== "customer")) {
@@ -264,11 +274,54 @@ export default function CustomerDashboard() {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (user) {
+      // Fetching here synchronizes the dashboard with its server data.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchOrders();
     }
   }, [user, fetchOrders]);
+
+  useEffect(() => {
+    if (!user || paymentCallbackHandled.current) return;
+    const query = new URLSearchParams(window.location.search);
+    const reference = query.get("reference") || query.get("trxref");
+    const orderId = query.get("orderId");
+    const isWalletCallback = query.get("wallet") === "verify";
+    if ((!isWalletCallback && query.get("payment") !== "verify") || !reference) return;
+
+    paymentCallbackHandled.current = true;
+    const verify = async () => {
+      try {
+        const response = isWalletCallback
+          ? await fetch("/api/wallet/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ reference }),
+            })
+          : orderId
+            ? await fetch(`/api/orders/${orderId}/paystack-verify`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ reference }),
+              })
+            : null;
+        if (!response) throw new Error("Missing order information for payment verification.");
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || "Payment could not be verified.");
+        setPaymentNotice("Payment confirmed successfully.");
+        await fetchOrders();
+      } catch (verificationError) {
+        setPaymentNotice(
+          verificationError instanceof Error
+            ? verificationError.message
+            : "Payment could not be verified."
+        );
+      } finally {
+        router.replace("/dashboard/customer");
+      }
+    };
+    void verify();
+  }, [user, fetchOrders, router]);
 
   /**
    * Active orders.
@@ -286,50 +339,48 @@ export default function CustomerDashboard() {
     [orders]
   );
 
+  const pendingOrders = useMemo(
+    () => orders.filter((order) => order.status === "pending"),
+    [orders]
+  );
+
   if (loading || !user) {
     return null;
   }
 
-  const filteredActiveOrders = filterOrdersByDate(
-    activeOrders,
-    dateFilter
-  );
-
-  const filteredCompletedOrders = filterOrdersByDate(
-    completedOrders,
-    dateFilter
-  );
+  const selectedShipments =
+    shipmentView === "active" ? activeOrders : completedOrders;
+  const visibleShipments = showAllShipments
+    ? selectedShipments
+    : selectedShipments.slice(0, 3);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      {/* HEADER */}
-      <div className="flex items-center justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-4 pb-28 pt-5 md:py-8">
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm text-neutral-500">
-            Welcome back
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-700">
+            {getDashboardDateLabel()}
           </p>
-
-          <h1 className="text-2xl font-bold text-neutral-900">
-            {user.name}
+          <h1 className="mt-2 text-2xl font-bold text-neutral-900 sm:text-3xl">
+            Welcome back, {user.name}
           </h1>
-
           <p className="mt-1 text-sm text-neutral-500">
             Manage and track your deliveries
           </p>
         </div>
-
         <button
           onClick={() => setShowForm((s) => !s)}
-          className="flex items-center gap-1.5 rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700"
+          className="hidden items-center gap-1.5 rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 md:flex"
         >
           <Plus className="h-4 w-4" />
           New Order
         </button>
-      </div>
+      </header>
 
       {/* NEW ORDER FORM */}
       {showForm && (
         <NewOrderForm
+          initialSenderEmail={user?.email ?? ""}
           onCreated={() => {
             setShowForm(false);
             fetchOrders();
@@ -337,110 +388,183 @@ export default function CustomerDashboard() {
         />
       )}
 
-      <MarketingPreferences />
+      {paymentNotice && (
+        <p className="mt-3 rounded-lg bg-orange-50 p-3 text-sm text-orange-800" role="status">
+          {paymentNotice}
+        </p>
+      )}
 
-      <OrderDateFilter
-        value={dateFilter}
-        onChange={setDateFilter}
-      />
-
-      {/* ACTIVE DELIVERIES */}
-      <section className="mt-6">
-        <div className="mb-3 flex items-center gap-2">
-          <Truck className="h-5 w-5 text-orange-600" />
-
-          <div>
-            <h2 className="font-semibold text-neutral-900">
-              Active Deliveries
-            </h2>
-
-            <p className="text-xs text-neutral-500">
-              Shipments currently being processed or delivered
-            </p>
-          </div>
-        </div>
-
-        {orders.length === 0 && (
-          <p className="rounded-lg border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">
-            No orders yet. Create your first delivery request.
+      <section
+        aria-label="Shipment summary"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4"
+      >
+        <article className="rounded-3xl bg-neutral-900 p-4 text-white shadow-sm sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-400">
+            Active shipments
           </p>
-        )}
-
-        {orders.length > 0 &&
-          filteredActiveOrders.length === 0 && (
-            <p className="rounded-lg border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">
-              No active deliveries for this day.
-            </p>
-          )}
-
-        <div className="space-y-6">
-          {groupByDate(filteredActiveOrders).map((group) => (
-            <div key={group.label}>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
-                {group.label}
-              </h3>
-
-              <div className="space-y-3">
-                {group.items.map((o) => (
-                  <OrderCard
-                    key={o._id}
-                    order={o}
-                    customerName={user.name}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+          <p className="mt-3 text-4xl font-bold">
+            {String(activeOrders.length).padStart(2, "0")}
+          </p>
+          <p className="mt-1 text-sm text-orange-300">Currently in progress</p>
+        </article>
+        <article className="rounded-3xl border border-neutral-200 bg-white p-4 text-neutral-900 shadow-sm sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
+            Pending shipments
+          </p>
+          <p className="mt-3 text-4xl font-bold">
+            {String(pendingOrders.length).padStart(2, "0")}
+          </p>
+          <p className="mt-1 text-sm text-neutral-500">Awaiting processing</p>
+        </article>
+        <article className="rounded-3xl bg-orange-500 p-4 text-neutral-950 shadow-sm sm:p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-orange-950/75">
+            Completed shipments
+          </p>
+          <p className="mt-3 text-4xl font-bold">
+            {String(completedOrders.length).padStart(2, "0")}
+          </p>
+          <p className="mt-1 text-sm text-orange-950/80">Delivered shipments</p>
+        </article>
       </section>
 
-      {/* COMPLETED DELIVERIES */}
-      {completedOrders.length > 0 && (
-        <section className="mt-10">
-          <div className="mb-3 flex items-center gap-2">
-            <PackageCheck className="h-5 w-5 text-green-600" />
-
-            <div>
-              <h2 className="font-semibold text-neutral-900">
-                Completed Deliveries
-              </h2>
-
-              <p className="text-xs text-neutral-500">
-                Delivered shipments and order history
-              </p>
-            </div>
+      <section id="active-deliveries" className="mt-7 scroll-mt-24">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {shipmentView === "active" ? (
+              <Truck className="h-5 w-5 text-orange-600" />
+            ) : (
+              <PackageCheck className="h-5 w-5 text-green-600" />
+            )}
+            <h2 className="font-semibold text-neutral-900">
+              {shipmentView === "active" ? "Active Shipments" : "Past Shipments"}
+            </h2>
           </div>
-
-          {filteredCompletedOrders.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">
-              No completed deliveries for this day.
-            </p>
-          ) : (
-            <div className="space-y-6">
-              {groupByDate(filteredCompletedOrders).map(
-                (group) => (
-                  <div key={group.label}>
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
-                      {group.label}
-                    </h3>
-
-                    <div className="space-y-3">
-                      {group.items.map((o) => (
-                        <OrderCard
-                          key={o._id}
-                          order={o}
-                          customerName={user.name}
-                          completed
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )
-              )}
-            </div>
+          {selectedShipments.length > 3 && (
+            <button
+              type="button"
+              onClick={() => setShowAllShipments((showAll) => !showAll)}
+              className="shrink-0 text-sm font-semibold text-orange-700 hover:text-orange-800"
+            >
+              {showAllShipments ? "Show less" : "View all"}
+            </button>
           )}
-        </section>
-      )}
+        </div>
+
+        <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-neutral-100 p-1">
+          <button
+            type="button"
+            aria-pressed={shipmentView === "active"}
+            onClick={() => {
+              setShipmentView("active");
+              setShowAllShipments(false);
+            }}
+            className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+              shipmentView === "active"
+                ? "bg-white text-neutral-900 shadow-sm"
+                : "text-neutral-500 hover:text-neutral-800"
+            }`}
+          >
+            Active shipments
+          </button>
+          <button
+            type="button"
+            aria-pressed={shipmentView === "past"}
+            onClick={() => {
+              setShipmentView("past");
+              setShowAllShipments(false);
+            }}
+            className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+              shipmentView === "past"
+                ? "bg-white text-neutral-900 shadow-sm"
+                : "text-neutral-500 hover:text-neutral-800"
+            }`}
+          >
+            Past shipments
+          </button>
+        </div>
+
+        {selectedShipments.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center text-sm text-neutral-500">
+            {shipmentView === "active"
+              ? "No active shipments yet. Create your first delivery request."
+              : "No past shipments yet."}
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {visibleShipments.map((order) => (
+              <OrderCard
+                key={order._id}
+                order={order}
+                customerName={user.name}
+                completed={shipmentView === "past"}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <nav
+        aria-label="Customer dashboard navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur md:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-end px-2 pt-2">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="flex flex-col items-center gap-1 py-1 text-orange-700"
+          >
+            <Home className="h-5 w-5" />
+            <span className="text-[11px] font-medium">Home</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              document
+                .getElementById("active-deliveries")
+                ?.scrollIntoView({ behavior: "smooth" })
+            }
+            className="flex flex-col items-center gap-1 py-1 text-neutral-500 hover:text-orange-700"
+          >
+            <Package className="h-5 w-5" />
+            <span className="text-[11px] font-medium">Shipments</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Create new delivery"
+            onClick={() => {
+              const nextShowForm = !showForm;
+              setShowForm(nextShowForm);
+              if (nextShowForm) {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
+            className="-mt-7 flex h-14 w-14 items-center justify-center justify-self-center rounded-2xl bg-orange-500 text-white shadow-lg ring-4 ring-white transition hover:bg-orange-600"
+          >
+            <Plus className="h-7 w-7" />
+          </button>
+          <Link
+            href="/track"
+            className="flex flex-col items-center gap-1 py-1 text-neutral-500 hover:text-orange-700"
+          >
+            <PackageSearch className="h-5 w-5" />
+            <span className="text-[11px] font-medium">Track</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent("citybike:customer-panel", {
+                  detail: "profile",
+                })
+              )
+            }
+            className="flex flex-col items-center gap-1 py-1 text-neutral-500 hover:text-orange-700"
+          >
+            <UserCircle2 className="h-5 w-5" />
+            <span className="text-[11px] font-medium">Profile</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }
@@ -554,8 +678,7 @@ function OrderCard({
           </span>
 
           {/* PRICE */}
-          {o.price != null &&
-            !WHATSAPP_PRICED_TYPES.has(o.serviceType) && (
+          {o.price != null && o.serviceType !== "local" && (
               <span className="text-xs font-medium text-neutral-500">
                 ₦{o.price.toLocaleString()}
               </span>
@@ -599,9 +722,12 @@ function OrderCard({
 interface CreatedOrder {
   _id: string;
   trackingNumber: string;
-  paymentMethod: "bank_transfer" | "paystack";
+  paymentMethod: "bank_transfer" | "paystack" | "wallet";
   paymentStatus: "pending" | "paid" | "failed";
   price?: number;
+  originalPrice?: number;
+  discountCode?: string;
+  discountAmountNaira?: number;
 }
 
 /**
@@ -611,8 +737,10 @@ interface CreatedOrder {
  */
 function NewOrderForm({
   onCreated,
+  initialSenderEmail,
 }: {
   onCreated: () => void;
+  initialSenderEmail: string;
 }) {
   const [pickupCountry, setPickupCountry] =
     useState("Nigeria");
@@ -621,11 +749,14 @@ function NewOrderForm({
   const [pickupCity, setPickupCity] = useState("");
   const [pickupState, setPickupState] = useState("");
   const [pickupPostalCode, setPickupPostalCode] = useState("");
+  const [pickupDirections, setPickupDirections] = useState("");
 
   const [dropoffAddress, setDropoffAddress] = useState("");
   const [dropoffCity, setDropoffCity] = useState("");
   const [dropoffState, setDropoffState] = useState("");
   const [dropoffPostalCode, setDropoffPostalCode] =
+    useState("");
+  const [dropoffDirections, setDropoffDirections] =
     useState("");
 
   const [dropoffCountry, setDropoffCountry] =
@@ -652,12 +783,18 @@ function NewOrderForm({
     useState("+234");
 
   const [recipientPhone, setRecipientPhone] = useState("");
+  const [alternativePhone, setAlternativePhone] = useState("");
+  const [senderEmail, setSenderEmail] = useState(initialSenderEmail);
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [declaredItemValue, setDeclaredItemValue] = useState("");
+  const [discountCode, setDiscountCode] = useState("");
 
   const [paymentMethod, setPaymentMethod] = useState<
-    "bank_transfer" | "paystack"
+    "bank_transfer" | "paystack" | "wallet"
   >("bank_transfer");
 
   const [error, setError] = useState("");
+  const [locationNotice, setLocationNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const [createdOrder, setCreatedOrder] =
@@ -665,6 +802,8 @@ function NewOrderForm({
 
   const [uploading, setUploading] = useState(false);
   const [uploadDone, setUploadDone] = useState(false);
+  const [walletPaid, setWalletPaid] = useState(false);
+  const [paymentWorking, setPaymentWorking] = useState(false);
 
   /**
    * International Cargo and DHL Express remain separate
@@ -675,7 +814,7 @@ function NewOrderForm({
     dropoffCountry.trim().toLowerCase();
 
   const finalServiceType =
-    isInternational && serviceType === "local"
+    isInternational && serviceType !== "dhl_express"
       ? "international"
       : serviceType;
 
@@ -698,51 +837,64 @@ function NewOrderForm({
         accountNumber: "5256910759",
       };
 
-  const requiresWeight = finalServiceType === "international";
+  const requiresWeight =
+    finalServiceType === "international" ||
+    finalServiceType === "interstate";
   const isWhatsAppFlow =
     WHATSAPP_PRICED_TYPES.has(finalServiceType);
+
+  async function payForOrder(order: CreatedOrder) {
+    setError("");
+    setPaymentWorking(true);
+    try {
+      if (order.paymentMethod === "paystack") {
+        const response = await fetch(`/api/orders/${order._id}/paystack`, {
+          method: "POST",
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || "Could not start Paystack payment.");
+        window.location.assign(body.authorizationUrl);
+        return;
+      }
+      if (order.paymentMethod === "wallet") {
+        const response = await fetch(`/api/orders/${order._id}/wallet-payment`, {
+          method: "POST",
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || "Could not pay with wallet.");
+        setWalletPaid(true);
+        setTimeout(onCreated, 1200);
+      }
+    } catch (paymentError) {
+      setError(paymentError instanceof Error ? paymentError.message : "Could not complete payment.");
+    } finally {
+      setPaymentWorking(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
     setError("");
     setSubmitting(true);
-
     try {
-      let pickupLoc;
-      let dropoffLoc;
-
-      /**
-       * PICKUP GEOCODING
-       */
-      try {
-        pickupLoc = await geocodeAddress(
-          pickupAddress,
-          pickupCity,
-          pickupCountry
-        );
-      } catch {
-        setError(
-          "Could not locate the pickup address. Please check it and try again."
-        );
-        return;
-      }
-
-      /**
-       * DROPOFF GEOCODING
-       */
-      try {
-        dropoffLoc = await geocodeAddress(
-          dropoffAddress,
-          dropoffCity,
-          dropoffCountry
-        );
-      } catch {
-        setError(
-          "Could not locate the drop-off address. Please check it and try again."
-        );
-        return;
-      }
+      const [pickupResult, dropoffResult] = await Promise.all([
+        geocodeAddressOptional(pickupAddress, pickupCity, pickupCountry),
+        geocodeAddressOptional(dropoffAddress, dropoffCity, dropoffCountry),
+      ]);
+      const pickupLoc = pickupResult.location;
+      const dropoffLoc = dropoffResult.location;
+      const missingLocations = [
+        pickupResult.error ? "pickup" : "",
+        dropoffResult.error ? "delivery" : "",
+      ].filter(Boolean);
+      setLocationNotice(
+        missingLocations.length
+          ? `Map assistance could not locate the ${missingLocations.join(
+              " and "
+            )} address. Your manual address will still be submitted.`
+          : ""
+      );
 
       /**
        * CREATE ORDER
@@ -762,12 +914,12 @@ function NewOrderForm({
           pickup: {
             address: pickupAddress,
             city: pickupCity,
-            country: "Nigeria",
+            country: pickupCountry,
             state: pickupState || undefined,
             postalCode:
               pickupPostalCode || undefined,
-            lat: pickupLoc.lat,
-            lng: pickupLoc.lng,
+            directions: pickupDirections || undefined,
+            ...(pickupLoc || {}),
           },
 
           dropoff: {
@@ -777,8 +929,8 @@ function NewOrderForm({
             state: dropoffState || undefined,
             postalCode:
               dropoffPostalCode || undefined,
-            lat: dropoffLoc.lat,
-            lng: dropoffLoc.lng,
+            directions: dropoffDirections || undefined,
+            ...(dropoffLoc || {}),
           },
 
           serviceType: finalServiceType,
@@ -803,9 +955,15 @@ function NewOrderForm({
           recipientPhoneCode:
             recipientPhoneCode || "+234",
 
-          paymentMethod: isWhatsAppFlow
-            ? "bank_transfer"
-            : paymentMethod,
+          senderEmail: senderEmail.trim() || undefined,
+          recipientEmail: recipientEmail.trim() || undefined,
+          alternativePhone: alternativePhone.trim() || undefined,
+          declaredItemValueNaira: declaredItemValue
+            ? Number(declaredItemValue)
+            : undefined,
+          discountCode: discountCode.trim() || undefined,
+
+          paymentMethod: isWhatsAppFlow ? "bank_transfer" : paymentMethod,
         }),
       });
 
@@ -829,11 +987,10 @@ function NewOrderForm({
 
       setCreatedOrder(data.order);
 
-      if (
-        !isWhatsAppFlow &&
-        paymentMethod !== "bank_transfer"
-      ) {
-        setTimeout(onCreated, 1500);
+      if (data.order.price === 0) {
+        setTimeout(onCreated, 1200);
+      } else if (!isWhatsAppFlow && paymentMethod !== "bank_transfer") {
+        await payForOrder(data.order);
       }
     } finally {
       setSubmitting(false);
@@ -896,15 +1053,40 @@ function NewOrderForm({
           #{createdOrder.trackingNumber}
         </p>
 
-        {!isWhatsAppFlow &&
-          createdOrder.price != null && (
-            <p className="mt-1 text-sm text-neutral-700">
-              Estimated cost:{" "}
-              <span className="font-semibold">
-                ₦{createdOrder.price.toLocaleString()}
+        {createdOrder.price != null && createdOrder.discountAmountNaira ? (
+          <div className="mt-2 text-sm text-neutral-700">
+            <p>
+              Before discount:{" "}
+              <span className="line-through">
+                ₦{createdOrder.originalPrice?.toLocaleString("en-NG")}
               </span>
             </p>
-          )}
+            <p className="text-green-700">
+              {createdOrder.discountCode} discount: −₦
+              {createdOrder.discountAmountNaira.toLocaleString("en-NG")}
+            </p>
+            <p className="mt-1 font-semibold">
+              Amount due: ₦{createdOrder.price.toLocaleString("en-NG")}
+            </p>
+          </div>
+        ) : createdOrder.price != null && (
+          <p className="mt-1 text-sm text-neutral-700">
+            Estimated cost:{" "}
+            <span className="font-semibold">
+              ₦{createdOrder.price.toLocaleString("en-NG")}
+            </span>
+          </p>
+        )}
+        {createdOrder.price == null && (
+          <p className="text-sm text-neutral-700">
+            Your booking is recorded. Our team will confirm the delivery price before you pay.
+          </p>
+        )}
+        {locationNotice && (
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            {locationNotice}
+          </p>
+        )}
 
         {isWhatsAppFlow ? (
           <div className="mt-4 rounded-lg border border-green-300 bg-white p-4 text-left">
@@ -913,15 +1095,11 @@ function NewOrderForm({
             </h3>
 
             <p className="mt-1 text-sm text-neutral-600">
-              Chat with us directly — we&apos;ll let you
-              know the delivery fee and confirm payment
-              for your order there.
+              Chat with us directly — we&apos;ll let you know the delivery fee and confirm payment for your order there.
             </p>
 
             <a
-              href={whatsappLink(
-                createdOrder.trackingNumber
-              )}
+              href={whatsappLink(createdOrder.trackingNumber)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() =>
@@ -933,9 +1111,43 @@ function NewOrderForm({
               Continue on WhatsApp
             </a>
           </div>
+        ) : createdOrder.price === 0 ? (
+          <p className="mt-3 rounded-lg border border-green-200 bg-white p-3 text-sm text-green-800">
+            Your discount covers the full delivery price. No payment is due.
+          </p>
+        ) : createdOrder.price != null && createdOrder.paymentMethod === "paystack" ? (
+          <div className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4 text-left">
+            <p className="text-sm text-orange-800">
+              Pay securely by card, bank, or bank transfer through Paystack.
+            </p>
+            <button
+              type="button"
+              onClick={() => void payForOrder(createdOrder)}
+              disabled={paymentWorking}
+              className="mt-3 rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-60"
+            >
+              {paymentWorking ? "Connecting to Paystack…" : "Continue to payment"}
+            </button>
+          </div>
+        ) : createdOrder.price != null && createdOrder.paymentMethod === "wallet" ? (
+          <div className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4 text-left">
+            <p className="text-sm text-orange-800">
+              {walletPaid ? "Wallet payment confirmed." : "Pay for this delivery using your wallet balance."}
+            </p>
+            {!walletPaid && (
+              <button
+                type="button"
+                onClick={() => void payForOrder(createdOrder)}
+                disabled={paymentWorking}
+                className="mt-3 rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-60"
+              >
+                {paymentWorking ? "Processing…" : "Pay with wallet"}
+              </button>
+            )}
+          </div>
         ) : (
-          createdOrder.paymentMethod ===
-            "bank_transfer" &&
+          createdOrder.price != null &&
+          createdOrder.paymentMethod === "bank_transfer" &&
           !uploadDone && (
             <div className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4 text-left">
               <h3 className="text-sm font-semibold text-orange-800">
@@ -994,14 +1206,14 @@ function NewOrderForm({
                   Uploading...
                 </p>
               )}
-
-              {error && (
-                <p className="mt-2 text-sm text-red-600">
-                  {error}
-                </p>
-              )}
             </div>
           )
+        )}
+
+        {error && (
+          <p className="mt-2 text-left text-sm text-red-600" role="alert">
+            {error}
+          </p>
         )}
 
         {uploadDone && (
@@ -1047,7 +1259,7 @@ function NewOrderForm({
         </select>
       </div>
 
-      {requiresWeight && (
+      {finalServiceType === "international" && (
         <div>
           <label className="mb-1 block text-sm font-medium text-neutral-700">
             Shipping speed
@@ -1088,7 +1300,8 @@ function NewOrderForm({
 
           <input
             required
-            placeholder="Street address"
+            placeholder="Street, landmark, bus stop, estate, or compound"
+            maxLength={500}
             value={pickupAddress}
             onChange={(e) =>
               setPickupAddress(e.target.value)
@@ -1099,6 +1312,7 @@ function NewOrderForm({
           <input
             required
             placeholder="City (e.g. Ibadan)"
+            maxLength={100}
             value={pickupCity}
             onChange={(e) =>
               setPickupCity(e.target.value)
@@ -1112,6 +1326,14 @@ function NewOrderForm({
             onChange={(e) =>
               setPickupState(e.target.value)
             }
+            className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
+          />
+
+          <textarea
+            value={pickupDirections}
+            onChange={(e) => setPickupDirections(e.target.value)}
+            placeholder="Additional pickup directions (optional)"
+            maxLength={500}
             className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
           />
 
@@ -1133,7 +1355,8 @@ function NewOrderForm({
 
           <input
             required
-            placeholder="Street address"
+            placeholder="Street, landmark, bus stop, estate, or compound"
+            maxLength={500}
             value={dropoffAddress}
             onChange={(e) =>
               setDropoffAddress(e.target.value)
@@ -1144,6 +1367,7 @@ function NewOrderForm({
           <input
             required
             placeholder="City"
+            maxLength={100}
             value={dropoffCity}
             onChange={(e) =>
               setDropoffCity(e.target.value)
@@ -1151,12 +1375,34 @@ function NewOrderForm({
             className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
           />
 
-          <input
-            placeholder="State / region"
-            value={dropoffState}
-            onChange={(e) =>
-              setDropoffState(e.target.value)
-            }
+          {finalServiceType === "interstate" ? (
+            <select
+              required
+              value={dropoffState}
+              onChange={(e) => setDropoffState(e.target.value)}
+              className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
+            >
+              <option value="">Select destination state</option>
+              {INTERSTATE_DELIVERY_DESTINATIONS.map(({ state }) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              placeholder="State / region"
+              value={dropoffState}
+              onChange={(e) => setDropoffState(e.target.value)}
+              className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
+            />
+          )}
+
+          <textarea
+            value={dropoffDirections}
+            onChange={(e) => setDropoffDirections(e.target.value)}
+            placeholder="Additional delivery directions (optional)"
+            maxLength={500}
             className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
           />
 
@@ -1237,12 +1483,18 @@ function NewOrderForm({
               type="number"
               step="any"
               min="0.1"
+              max={finalServiceType === "interstate" ? 4 : undefined}
               value={weightKg}
               onChange={(e) =>
                 setWeightKg(e.target.value)
               }
               className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
             />
+            {finalServiceType === "interstate" && (
+              <p className="mt-1 text-xs text-neutral-500">
+                Interstate rate covers parcels weighing up to 4 kg.
+              </p>
+            )}
           </div>
         )}
 
@@ -1288,14 +1540,66 @@ function NewOrderForm({
             />
           </div>
         </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium text-neutral-700">
+            Alternative phone (optional)
+          </label>
+          <input
+            type="tel"
+            maxLength={32}
+            value={alternativePhone}
+            onChange={(e) => setAlternativePhone(e.target.value)}
+            className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
+          />
+        </div>
+        <label className="text-sm font-medium">
+          Sender email
+          <input
+            required
+            type="email"
+            value={senderEmail}
+            onChange={(e) => setSenderEmail(e.target.value)}
+            className="mt-1 w-full rounded-md border border-neutral-300 p-2"
+          />
+        </label>
+        <label className="text-sm font-medium">
+          Receiver email (optional)
+          <input
+            type="email"
+            value={recipientEmail}
+            onChange={(e) => setRecipientEmail(e.target.value)}
+            className="mt-1 w-full rounded-md border border-neutral-300 p-2"
+          />
+        </label>
+        <label className="text-sm font-medium">
+          Declared item value (optional)
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={declaredItemValue}
+            onChange={(e) => setDeclaredItemValue(e.target.value)}
+            className="mt-1 w-full rounded-md border border-neutral-300 p-2"
+          />
+        </label>
       </div>
 
       {/* PAYMENT */}
-      {isWhatsAppFlow ? (
+      {finalServiceType !== "local" && (
+        <label className="block text-sm font-medium text-neutral-700">
+          Discount code (optional)
+          <input
+            value={discountCode}
+            onChange={(event) => setDiscountCode(event.target.value.toUpperCase())}
+            maxLength={24}
+            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
+            placeholder="Enter promotional code"
+          />
+        </label>
+      )}
+      {finalServiceType === "local" ? (
         <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-          No price shown here — you&apos;ll be told the
-          delivery fee and can arrange payment directly
-          on WhatsApp after you submit.
+          No price shown here — you&apos;ll be told the local delivery fee and can arrange payment directly on WhatsApp after you submit.
         </div>
       ) : (
         <div>
@@ -1310,6 +1614,7 @@ function NewOrderForm({
                 e.target.value as
                   | "bank_transfer"
                   | "paystack"
+                  | "wallet"
               )
             }
             className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
@@ -1318,14 +1623,20 @@ function NewOrderForm({
               Bank Transfer
             </option>
 
-            <option value="paystack" disabled>
-              Card Payment (Paystack) — coming soon
+            <option value="paystack">
+              Paystack — card, bank, or transfer
             </option>
+            <option value="wallet">Delivery wallet</option>
           </select>
         </div>
       )}
 
       {/* ERROR */}
+      {locationNotice && (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+          {locationNotice}
+        </p>
+      )}
       {error && (
         <p className="text-sm text-red-600">{error}</p>
       )}
@@ -1337,7 +1648,7 @@ function NewOrderForm({
         className="rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-60"
       >
         {submitting
-          ? "Locating addresses & submitting..."
+          ? "Submitting order..."
           : "Submit Order"}
       </button>
     </form>

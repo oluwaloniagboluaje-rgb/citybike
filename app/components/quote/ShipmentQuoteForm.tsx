@@ -52,8 +52,8 @@ const ROUTE_DETAIL: Record<
   }
 > = {
   uk_to_nigeria: {
-    summary: "General goods air cargo is £6.80/kg, plus a £5 handling fee.",
-    note: "Phones are £30 each, laptops are £40 each, and sea cargo pricing varies by package type.",
+    summary: "General goods are £6.80/kg plus a £5 handling fee; phones are £30 each, laptops and iPads are £40 each.",
+    note: "Register your categories now. The final Naira invoice is issued when the shipment arrives in Lagos.",
   },
   nigeria_to_uk: {
     summary: "Express shipping: 0–2kg ₦90,000; 2.5kg ₦135,000; 3kg ₦155,000; 4kg ₦171,000; 5kg ₦192,000, plus ₦4,000 packaging.",
@@ -98,6 +98,7 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
   const [approxWeight, setApproxWeight] = useState("1");
   const [phoneCount, setPhoneCount] = useState("0");
   const [laptopCount, setLaptopCount] = useState("0");
+  const [ipadCount, setIpadCount] = useState("0");
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<{
@@ -127,10 +128,11 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
               : "Nigeria";
 
   const hasSpeedChoice =
-    route === "nigeria_to_uk" ||
-    route === "nigeria_to_ireland" ||
-    route === "nigeria_to_europe" ||
-    !isDirectRateRoute;
+    route !== "uk_to_nigeria" &&
+    (route === "nigeria_to_uk" ||
+      route === "nigeria_to_ireland" ||
+      route === "nigeria_to_europe" ||
+      !isDirectRateRoute);
 
   const approximateWeightKg = Number(approxWeight);
 
@@ -196,6 +198,10 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
 
   function handleRouteChange(nextRoute: RouteKey) {
     setRoute(nextRoute);
+    setApproxWeight(nextRoute === "uk_to_nigeria" ? "0" : "1");
+    setPhoneCount("0");
+    setLaptopCount("0");
+    setIpadCount("0");
     if (
       nextRoute === "nigeria_to_uk" ||
       nextRoute === "nigeria_to_ireland" ||
@@ -212,6 +218,9 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
     shippingSpeed,
     approxWeight,
     destinationCountry,
+    phoneCount,
+    laptopCount,
+    ipadCount,
   }).toString()}`;
 
   async function handleSubmit(event: FormEvent) {
@@ -236,6 +245,7 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
           approxWeight,
           phoneCount: Number(phoneCount || 0),
           laptopCount: Number(laptopCount || 0),
+          ipadCount: Number(ipadCount || 0),
           notes,
         }),
       });
@@ -257,6 +267,7 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
       setApproxWeight("1");
       setPhoneCount("0");
       setLaptopCount("0");
+      setIpadCount("0");
       setNotes("");
     } catch (error) {
       setMessage({
@@ -424,7 +435,11 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
           )}
 
           <div>
-            <p className="mb-3 text-2xl font-semibold text-neutral-900">Approx. weight (kg)</p>
+            <p className="mb-3 text-2xl font-semibold text-neutral-900">
+              {route === "uk_to_nigeria"
+                ? "General goods weight (kg)"
+                : "Approx. weight (kg)"}
+            </p>
             <input
               type="number"
               min="0.1"
@@ -463,56 +478,72 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
                     className="w-full rounded-2xl border border-neutral-300 bg-white px-4 py-3 text-lg text-neutral-900 outline-none transition focus:border-orange-500"
                   />
                 </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-neutral-700">
-                    Full name
+                  <label className="mb-2 block text-xl font-semibold text-neutral-900">
+                    iPads (optional)
                   </label>
                   <input
-                    type="text"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    required
-                    className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-neutral-700">
-                    Email address
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    required
-                    className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
+                    type="number"
+                    min="0"
+                    value={ipadCount}
+                    onChange={(event) => setIpadCount(event.target.value)}
+                    className="w-full rounded-2xl border border-neutral-300 bg-white px-4 py-3 text-lg text-neutral-900 outline-none transition focus:border-orange-500"
                   />
                 </div>
               </div>
-              <div>
-                <label className="mb-2 block text-sm font-medium text-neutral-700">
-                  Phone number
-                </label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
-                />
-              </div>
-              <div>
-                <label className="mb-2 block text-sm font-medium text-neutral-700">
-                  Additional details
-                </label>
-                <textarea
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  rows={4}
-                  placeholder="Tell us about the contents, pickup location, or any urgent deadlines."
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
-                />
-              </div>
+              {route !== "uk_to_nigeria" && (
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-2 block text-sm font-medium text-neutral-700">
+                        Full name
+                      </label>
+                      <input
+                        type="text"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        required
+                        className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium text-neutral-700">
+                        Email address
+                      </label>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        required
+                        className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-neutral-700">
+                      Phone number
+                    </label>
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-neutral-700">
+                      Additional details
+                    </label>
+                    <textarea
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                      rows={4}
+                      placeholder="Tell us about the contents, pickup location, or any urgent deadlines."
+                      className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-orange-500"
+                    />
+                  </div>
+                </>
+              )}
             </>
           )}
 
@@ -528,7 +559,14 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
             </div>
           )}
 
-          {isDirectRateRoute ? (
+          {route === "uk_to_nigeria" ? (
+            <Link
+              href={checkoutHref}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-base font-semibold text-white transition hover:bg-orange-500"
+            >
+              Register UK → Nigeria shipment
+            </Link>
+          ) : isDirectRateRoute ? (
             needsPersonalizedQuote ? (
               <a
                 href={`https://wa.me/2349152661473?text=${encodeURIComponent(
@@ -649,12 +687,16 @@ export default function ShipmentQuoteForm({ compact = false }: { compact?: boole
             <div className="flex items-center gap-2 text-neutral-900">
               <Mail className="h-4 w-4 text-orange-600" />
               <span className="font-semibold">
-                {isDirectRateRoute ? "Booking and payment" : "Quote support"}
+                {isDirectRateRoute || route === "uk_to_nigeria"
+                  ? "Shipment registration"
+                  : "Quote support"}
               </span>
             </div>
             <p className="mt-2 text-sm text-neutral-600">
-              {isDirectRateRoute
-                ? "Sign in or create a customer account to complete your shipment booking and submit payment proof."
+              {route === "uk_to_nigeria"
+                ? "Sign in or create a customer account to register your shipment. No payment is due until the final invoice is issued in Lagos."
+                : isDirectRateRoute
+                  ? "Sign in or create a customer account to complete your shipment booking and submit payment proof."
                 : "Once you submit this form, we’ll send the request to our team and reply through the email you provide."}
             </p>
           </div>

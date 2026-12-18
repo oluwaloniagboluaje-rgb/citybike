@@ -1,0 +1,205 @@
+.page {
+  min-height: 100vh;
+  background: #f5f5f5;
+  padding: 2rem 1rem;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 auto 1rem;
+  max-width: 6in;
+}
+
+.toolbar a,
+.toolbar button {
+  border: 1px solid #d4d4d4;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #262626;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.65rem 0.9rem;
+  text-decoration: none;
+}
+
+.toolbar button {
+  border-color: #ea580c;
+  background: #ea580c;
+  color: #fff;
+}
+
+.label {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0 auto;
+  min-height: 4in;
+  width: min(100%, 6in);
+  border: 1px solid #d4d4d4;
+  background: #fff;
+  padding: 0.25in;
+  color: #171717;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.header,
+.tracking,
+.parties {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.header {
+  border-bottom: 2px solid #171717;
+  padding-bottom: 0.55rem;
+}
+
+.logo {
+  height: auto;
+  width: 0.7in;
+}
+
+.company {
+  flex: 1;
+}
+
+.companyName {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.labelType {
+  margin-top: 0.1rem;
+  color: #525252;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tracking {
+  border-bottom: 1px solid #a3a3a3;
+  padding-bottom: 0.5rem;
+}
+
+.trackingLabel,
+.sectionLabel {
+  color: #525252;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.trackingNumber {
+  margin-top: 0.2rem;
+  font-family: "Courier New", monospace;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.qr {
+  flex: 0 0 auto;
+}
+
+.parties {
+  align-items: stretch;
+}
+
+.party {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #d4d4d4;
+  padding: 0.5rem;
+}
+
+.partyName {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.partyDetails,
+.shipmentDetails {
+  margin-top: 0.2rem;
+  color: #404040;
+  font-size: 0.68rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.shipment {
+  border-top: 1px solid #a3a3a3;
+  padding-top: 0.45rem;
+}
+
+.shipmentDetails {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 0.75rem;
+}
+
+.footer {
+  margin-top: auto;
+  border-top: 1px solid #a3a3a3;
+  padding-top: 0.35rem;
+  color: #525252;
+  font-size: 0.58rem;
+  text-align: center;
+}
+
+.message {
+  margin: 0 auto;
+  max-width: 32rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+@media print {
+  @page {
+    size: 6in 4in;
+    margin: 0;
+  }
+
+  :global(body) {
+    display: block !important;
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  :global(nav),
+  :global(footer:not(.footer)) {
+    display: none !important;
+  }
+
+  .page {
+    min-height: auto;
+    background: #fff;
+    padding: 0;
+  }
+
+  .toolbar,
+  .message {
+    display: none !important;
+  }
+
+  .label {
+    width: 6in;
+    height: 4in;
+    min-height: 4in;
+    margin: 0;
+    border: 0;
+    padding: 0.25in;
+    page-break-inside: avoid;
+  }
+}

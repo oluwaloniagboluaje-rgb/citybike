@@ -42,19 +42,19 @@ from a phone or computer. Uploads use the existing public `package-photos`
 Supabase Storage bucket under `marketing-campaigns/`; that bucket must allow
 the admin browser client to upload files and provide public image URLs.
 
-Promotional campaign delivery uses the Resend Broadcasts API. Transactional
-emails continue to use the existing Resend Emails API. Configure
-`RESEND_API_KEY` and `RESEND_FROM_EMAIL` in the hosting environment; test and
-campaign emails do not fall back to SMTP. Configure `NEXT_PUBLIC_APP_URL` to
-the canonical HTTPS site URL.
+Promotional campaigns use the Resend Broadcasts API when
+`RESEND_WEBHOOK_SECRET` is configured; otherwise they fall back to Resend's
+direct batch email API. Both modes require `RESEND_API_KEY` and
+`RESEND_FROM_EMAIL`; test and campaign emails do not fall back to SMTP.
+Configure `NEXT_PUBLIC_APP_URL` to the canonical HTTPS site URL.
 
 Only active customers with `marketingConsent: true` and no recorded unsubscribe
-are eligible. Eligible contacts are synchronized to Resend as each campaign is
-prepared, then added to a temporary campaign-specific Resend Segment. Resend's
-`{{{RESEND_UNSUBSCRIBE_URL}}}` placeholder handles Broadcast unsubscriptions;
-unsubscribed contacts remain suppressed by Resend, and contact updates are
-synced back to the customer consent record. The temporary segment is removed
-after delivery.
+are eligible in either delivery mode. Broadcast campaigns synchronize eligible
+contacts to Resend, add them to a temporary campaign-specific segment, and use
+Resend's `{{{RESEND_UNSUBSCRIBE_URL}}}` placeholder. The direct batch fallback
+rechecks consent before each batch and includes a per-customer unsubscribe
+link. Broadcast contact updates are synced back to customer consent records.
+Temporary segments are removed after Broadcast delivery.
 
 The Resend Marketing Free plan currently includes up to 1,000 contacts and 3
 segments; Broadcast email volume is not capped by the number of emails, but
@@ -87,17 +87,45 @@ choosing a plan.
 `/api/marketing/worker` as a recovery sweep for delayed or interrupted work.
 It is not the campaign scheduler; QStash delivers scheduled campaigns at their
 requested time. Set a strong `CRON_SECRET` in Vercel so the recovery endpoint
-is protected.
+is protected. The same secret protects the hourly tracking-reminder cron at
+`/api/cron/tracking-reminders`. It sends alerts Monday through Saturday,
+09:00–17:00 Africa/Lagos, after an active order has gone five operational
+hours without a tracking-status update; repeated reminders are spaced by at
+least five operational hours. Admin dashboard popups work while the dashboard
+is open. WhatsApp alerts require `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+and `TWILIO_WHATSAPP_NUMBER`; email alerts use the configured transactional
+email provider.
 
-For campaign delivery and engagement statistics, configure a Resend webhook
-to `https://<your-site>/api/marketing/webhook` for `email.delivered`,
+For Broadcast delivery and webhook-based delivery/engagement statistics,
+configure a Resend webhook to
+`https://<your-site>/api/marketing/webhook` for `email.delivered`,
 `email.bounced`, `email.failed`, `email.suppressed`, `email.opened`,
 `email.clicked`, and `contact.updated`; then set its signing secret as
-`RESEND_WEBHOOK_SECRET` in local and deployed environments. Enable open and
+`RESEND_WEBHOOK_SECRET` in local and deployed environments. Without this
+secret, campaigns can still send through the direct batch fallback, but
+delivery and engagement event counts will not be available. Enable open and
 click tracking for the sending domain in Resend to receive those engagement
 events. QStash remains the only campaign scheduler; Resend's native Broadcast
 scheduling is not used. These settings are separate from the existing
 transactional email code.
+
+## UK-to-Nigeria shipments and customer concerns
+
+Customers can register UK-to-Nigeria shipments with general goods, phones,
+laptops, and iPads in one booking without paying upfront. After an admin marks
+the shipment as landed, an admin enters the current GBP-to-Naira rate to
+generate and email the final invoice. Customers can open the order page from
+that email to pay through the configured Paystack integration.
+
+Customers can raise order-linked concerns from their dashboard; admins can
+respond and resolve them in the admin dashboard. Optional image uploads use the
+existing public `package-photos` Supabase Storage bucket under `concerns/`.
+
+Customers can open the notification bell on their dashboard for wallet,
+shipment, tracking, order-image, payment, referral, and complaint-response
+updates. Each notification links to the related order or dashboard section.
+Authenticated users can open an order and choose **Shipping label** to print
+the 6 × 4 inch label or save it as a PDF; the QR code contains the tracking ID.
 
 ## Deploy on Vercel
 

@@ -4,15 +4,8 @@ import Order from "@/models/order";
 import { getUserFromRequest } from "@/libs/auth";
 import { serverBroadcast, ADMIN_NOTIFICATIONS_CHANNEL } from "@/libs/broadcast";
 import { generateTrackingNumber } from "@/libs/tracking";
+import { locationSchema } from "@/libs/locationSchema";
 import { z } from "zod";
-
-const locationSchema = z.object({
-  address: z.string().min(1),
-  city: z.string().min(1),
-  country: z.string().min(1).default("Nigeria"),
-  lat: z.number(),
-  lng: z.number(),
-});
 
 const createOrderSchema = z.object({
   pickup: locationSchema,
@@ -32,6 +25,10 @@ const createOrderSchema = z.object({
   packageSize: z.enum(["small", "medium", "large"]).default("small"),
   recipientName: z.string().min(1),
   recipientPhone: z.string().min(1),
+  senderEmail: z.string().email().optional(),
+  recipientEmail: z.string().email().optional(),
+  alternativePhone: z.string().trim().max(32).optional(),
+  declaredItemValueNaira: z.number().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
 });
 
 export async function GET(req: NextRequest) {

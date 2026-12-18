@@ -27,6 +27,10 @@ const quoteSchema = z.object({
     .union([z.number(), z.string()])
     .transform((value) => Number(value || 0))
     .default(0),
+  ipadCount: z
+    .union([z.number(), z.string()])
+    .transform((value) => Number(value || 0))
+    .default(0),
   notes: z.string().optional().default(""),
 });
 
@@ -56,6 +60,7 @@ export async function POST(req: NextRequest) {
       approxWeight: quote.approxWeight,
       phoneCount: quote.phoneCount,
       laptopCount: quote.laptopCount,
+      ipadCount: quote.ipadCount,
       notes: quote.notes,
     });
 
@@ -75,6 +80,7 @@ export async function POST(req: NextRequest) {
       approxWeight: quote.approxWeight,
       phoneCount: quote.phoneCount,
       laptopCount: quote.laptopCount,
+      ipadCount: quote.ipadCount,
       notes: quote.notes,
     });
 

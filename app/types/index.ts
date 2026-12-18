@@ -42,7 +42,10 @@ export type PaymentMethod =
 export type PaymentStatus =
   | "pending"
   | "paid"
-  | "failed";
+  | "failed"
+  | "abandoned"
+  | "cancelled"
+  | "refunded";
 
 export type DHLStatus =
   | "shipment_picked_up"
@@ -103,8 +106,9 @@ export interface LocationPoint {
   country: string;
   state?: string;
   postalCode?: string;
-  lat: number;
-  lng: number;
+  directions?: string;
+  lat?: number;
+  lng?: number;
 }
 
 export interface OrderClient {
@@ -122,6 +126,8 @@ export interface OrderClient {
   senderName?: string;
 
   senderPhone?: string;
+
+  senderEmail?: string;
 
   isAdminCreated?: boolean;
 
@@ -156,6 +162,12 @@ export interface OrderClient {
 
   recipientPhoneCode?: string;
 
+  recipientEmail?: string;
+
+  alternativePhone?: string;
+
+  declaredItemValueNaira?: number;
+
   pickupTime: string;
 
   eta?: string;
@@ -186,6 +198,26 @@ export interface OrderClient {
   trackingEvents?: TrackingEvent[];
 
   price?: number;
+  originalPrice?: number;
+  discountCode?: string;
+  discountAmountNaira?: number;
+  ukToNigeriaCategories?: {
+    generalGoodsWeightKg: number;
+    phoneCount: number;
+    laptopCount: number;
+    ipadCount: number;
+  };
+  ukToNigeriaInvoice?: {
+    generalGoodsGbp: number;
+    handlingFeeGbp: number;
+    phonesGbp: number;
+    laptopsGbp: number;
+    ipadsGbp: number;
+    totalGbp: number;
+    exchangeRateNgnPerGbp: number;
+    amountNaira: number;
+    issuedAt: string;
+  };
 
   lastLocation?: {
     lat: number;
@@ -206,8 +238,10 @@ export interface OrderClient {
   proofOfPaymentUrl?: string;
 
   pickupPhotoUrl?: string;
+  pickupPhotoAt?: string;
 
   deliveryPhotoUrl?: string;
+  deliveryPhotoAt?: string;
 
   externalTrackingNumber?: string;
 
@@ -282,15 +316,15 @@ export interface PublicTrackingResult {
   pickup: {
     city: string;
     country: string;
-    lat: number;
-    lng: number;
+    lat?: number;
+    lng?: number;
   };
 
   dropoff: {
     city: string;
     country: string;
-    lat: number;
-    lng: number;
+    lat?: number;
+    lng?: number;
   };
 
   locationHistory?: {

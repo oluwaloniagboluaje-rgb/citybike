@@ -12,6 +12,7 @@ import {
 import { sendSms } from "@/libs/notify";
 import { serverBroadcast } from "@/libs/broadcast";
 import { orderStatusChannel } from "@/libs/supabaseClient";
+import { ensureReferralRewardForCustomer } from "@/libs/referrals";
 
 /* =========================================================
    ORDER STATUSES
@@ -291,6 +292,14 @@ export async function POST(
     order.status =
       status as OrderStatus;
 
+    if (
+      status === "cancelled" &&
+      order.paymentStatus !== "paid" &&
+      order.paymentStatus !== "refunded"
+    ) {
+      order.paymentStatus = "cancelled";
+    }
+
     /* =====================================================
        STATUS HISTORY
     ===================================================== */
@@ -316,6 +325,17 @@ export async function POST(
     ===================================================== */
 
     await order.save();
+
+    if (
+      ["delivered", "delivery_confirmed", "delivered_by_courier"].includes(status) &&
+      order.paymentStatus === "paid"
+    ) {
+      try {
+        await ensureReferralRewardForCustomer(order.customer.toString());
+      } catch (referralError) {
+        console.error("Could not update referral delivery progress:", referralError);
+      }
+    }
 
     /* =====================================================
        LOAD UPDATED ORDER

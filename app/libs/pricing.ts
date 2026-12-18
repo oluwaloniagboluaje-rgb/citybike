@@ -204,6 +204,52 @@ const PACKAGE_SIZE_FEE: Record<"small" | "medium" | "large", number> = {
   large: 1200,
 };
 
+export const INTERSTATE_DELIVERY_DESTINATIONS = [
+  { state: "Oyo", price: 7500 },
+  { state: "Lagos", price: 8000 },
+  { state: "Ogun", price: 8000 },
+  { state: "Ekiti", price: 8000 },
+  { state: "Ondo", price: 8000 },
+  { state: "Osun", price: 8000 },
+  { state: "Abuja (FCT)", price: 10500 },
+  { state: "Kwara", price: 10500 },
+  { state: "Niger", price: 12000 },
+  { state: "Benue", price: 12000 },
+  { state: "Nasarawa", price: 12000 },
+  { state: "Plateau", price: 12000 },
+  { state: "Kogi", price: 12000 },
+  { state: "Enugu", price: 10000 },
+  { state: "Anambra", price: 10000 },
+  { state: "Ebonyi", price: 10000 },
+  { state: "Imo", price: 10000 },
+  { state: "Abia", price: 10000 },
+  { state: "Akwa Ibom", price: 10000 },
+  { state: "Cross River", price: 10000 },
+  { state: "Bayelsa", price: 10000 },
+  { state: "Edo", price: 10000 },
+  { state: "Rivers", price: 10000 },
+  { state: "Delta", price: 10000 },
+] as const;
+
+export function getInterstateDeliveryPrice(state: string): number | undefined {
+  const normalized = state
+    .trim()
+    .toLowerCase()
+    .replace(/\s+state$/, "")
+    .replace(/\s+\(fct\)$/, "");
+  const key =
+    normalized === "federal capital territory" ||
+    normalized === "fct"
+      ? "abuja"
+      : normalized;
+  return INTERSTATE_DELIVERY_DESTINATIONS.find(
+    (destination) =>
+      destination.state
+        .toLowerCase()
+        .replace(/\s+\(fct\)$/, "") === key
+  )?.price;
+}
+
 export function calculatePrice(params: {
   distanceKm: number;
   serviceType: ServiceType;

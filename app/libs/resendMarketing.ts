@@ -15,13 +15,13 @@ export function getMarketingResendClient(): Resend {
   return resendClient;
 }
 
-export function assertMarketingBroadcastConfigured(): void {
+export function getMarketingCampaignDeliveryProvider():
+  | "resend_broadcast"
+  | "resend_batch_legacy" {
   getMarketingResendClient();
-  if (!process.env.RESEND_WEBHOOK_SECRET) {
-    throw new Error(
-      "Broadcast delivery requires RESEND_WEBHOOK_SECRET. Configure the Resend webhook for email events and contact.updated."
-    );
-  }
+  return process.env.RESEND_WEBHOOK_SECRET
+    ? "resend_broadcast"
+    : "resend_batch_legacy";
 }
 
 export async function syncMarketingContactConsent(options: {

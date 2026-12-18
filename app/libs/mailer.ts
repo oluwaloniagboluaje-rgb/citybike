@@ -95,7 +95,11 @@ export function getWelcomeEmail(name: string, role: string) {
   };
 }
 
-export function getOrderCreatedEmail(name: string, trackingNumber: string, eta?: string) {
+export function getOrderCreatedEmail(
+  name: string,
+  trackingNumber: string,
+  eta?: string
+) {
   const trackingUrl = getTrackingUrl(trackingNumber);
   return {
     subject: `Your CityBike delivery is booked (#${trackingNumber})`,
@@ -112,6 +116,55 @@ export function getOrderCreatedEmail(name: string, trackingNumber: string, eta?:
         </p>
         <p>We&apos;ll notify you again when a driver is assigned to your shipment.</p>
         <p>Thanks for choosing CityBike Logistics.</p>
+        <p><strong>CityBike Logistics Team</strong></p>
+      </div>
+    `,
+  };
+}
+
+export function getUkToNigeriaInvoiceEmail(params: {
+  customerName: string;
+  trackingNumber: string;
+  totalGbp: number;
+  exchangeRateNgnPerGbp: number;
+  amountNaira: number;
+  paymentUrl: string;
+}) {
+  const escapeHtml = (value: string) =>
+    value.replace(/[&<>"']/g, (character) => {
+      const entities: Record<string, string> = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      };
+      return entities[character];
+    });
+  const customerName = escapeHtml(params.customerName);
+  const trackingNumber = escapeHtml(params.trackingNumber);
+  const paymentUrl = escapeHtml(params.paymentUrl);
+  const amountNaira = params.amountNaira.toLocaleString("en-NG");
+  return {
+    subject: `Payment invoice for shipment #${trackingNumber}`,
+    text:
+      `Hello ${params.customerName}, your UK-to-Nigeria shipment has arrived in Lagos. ` +
+      `The final invoice is £${params.totalGbp.toFixed(2)} at ` +
+      `₦${params.exchangeRateNgnPerGbp.toLocaleString("en-NG")} per GBP, ` +
+      `totalling ₦${amountNaira}. Pay or view your shipment: ${params.paymentUrl}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; color: #1f2937;">
+        <h1 style="color: #f97316;">Your shipment invoice is ready</h1>
+        <p>Hello ${customerName},</p>
+        <p>Your UK-to-Nigeria shipment <strong>#${trackingNumber}</strong> has arrived in Lagos.</p>
+        <p>Final shipping total: <strong>£${params.totalGbp.toFixed(2)}</strong></p>
+        <p>Exchange rate: <strong>₦${params.exchangeRateNgnPerGbp.toLocaleString("en-NG")} per £1</strong></p>
+        <p>Amount due: <strong>₦${amountNaira}</strong></p>
+        <p style="margin: 20px 0;">
+          <a href="${paymentUrl}" style="background-color: #ea580c; color: #ffffff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">
+            View invoice and pay
+          </a>
+        </p>
         <p><strong>CityBike Logistics Team</strong></p>
       </div>
     `,
@@ -285,6 +338,7 @@ export function getQuoteRequestCustomerEmail(params: {
   approxWeight: string;
   phoneCount: number;
   laptopCount: number;
+  ipadCount: number;
   notes: string;
 }) {
   return {
@@ -344,6 +398,10 @@ export function getQuoteRequestCustomerEmail(params: {
                   <span style="color: #6b7280;">Laptops</span>
                   <strong style="color: #111827; text-align: right;">${params.laptopCount}</strong>
                 </div>
+                <div style="display: flex; justify-content: space-between; gap: 16px;">
+                  <span style="color: #6b7280;">iPads</span>
+                  <strong style="color: #111827; text-align: right;">${params.ipadCount}</strong>
+                </div>
               </div>
             </div>
 
@@ -385,6 +443,7 @@ export function getQuoteRequestAdminEmail(params: {
   approxWeight: string;
   phoneCount: number;
   laptopCount: number;
+  ipadCount: number;
   notes: string;
 }) {
   return {
@@ -443,6 +502,10 @@ export function getQuoteRequestAdminEmail(params: {
                 <div style="display: flex; justify-content: space-between; gap: 16px;">
                   <span style="color: #6b7280;">Laptops</span>
                   <strong style="color: #111827; text-align: right;">${params.laptopCount}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; gap: 16px;">
+                  <span style="color: #6b7280;">iPads</span>
+                  <strong style="color: #111827; text-align: right;">${params.ipadCount}</strong>
                 </div>
               </div>
             </div>

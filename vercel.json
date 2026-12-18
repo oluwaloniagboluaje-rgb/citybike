@@ -3,6 +3,10 @@
     {
       "path": "/api/marketing/worker",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/tracking-reminders",
+      "schedule": "0 * * * *"
     }
   ]
 }

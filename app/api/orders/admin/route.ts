@@ -22,20 +22,11 @@ import {
 import { sendSms, sendWhatsApp } from "@/libs/notify";
 import { orderStatusChannel } from "@/libs/supabaseClient";
 import { generateTrackingNumber } from "@/libs/tracking";
+import { locationSchema } from "@/libs/locationSchema";
 import { z } from "zod";
 
 // Referencing User ensures mongoose model registration for populate().
 void User;
-
-const locationSchema = z.object({
-  address: z.string().min(1),
-  city: z.string().min(1),
-  country: z.string().min(1).default("Nigeria"),
-  state: z.string().optional(),
-  postalCode: z.string().optional(),
-  lat: z.number(),
-  lng: z.number(),
-});
 
 const adminCreateSchema = z.object({
   senderName: z.string().optional(),

@@ -11,7 +11,7 @@ import {
   assertMarketingQueueConfigured,
   publishMarketingDispatch,
 } from "@/libs/marketingQueue";
-import { assertMarketingBroadcastConfigured } from "@/libs/resendMarketing";
+import { getMarketingCampaignDeliveryProvider } from "@/libs/resendMarketing";
 import MarketingCampaignRecipient from "@/models/marketingCampaignRecipient";
 
 const sendSchema = z.object({
@@ -102,9 +102,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       );
     }
 
+    let deliveryProvider: "resend_broadcast" | "resend_batch_legacy";
     try {
       assertMarketingQueueConfigured();
-      assertMarketingBroadcastConfigured();
+      deliveryProvider = getMarketingCampaignDeliveryProvider();
     } catch (error) {
       return NextResponse.json(
         {
@@ -116,13 +117,17 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         { status: 503 }
       );
     }
+    const analyticsNotice =
+      deliveryProvider === "resend_batch_legacy"
+        ? " Delivery and engagement event tracking will be limited until a Resend webhook is configured."
+        : "";
 
     const campaign = await MarketingCampaign.findOneAndUpdate(
       { _id: id, status: { $in: ["draft", "scheduled"] } },
       {
         $set: {
           status: "scheduled",
-          deliveryProvider: "resend_broadcast",
+          deliveryProvider,
           scheduledAt,
           lastError: "",
           recipientCount: 0,
@@ -189,7 +194,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
       return NextResponse.json({
         campaign,
-        message: "Campaign scheduled successfully.",
+        message: `Campaign scheduled successfully.${analyticsNotice}`,
       });
     }
 
@@ -224,7 +229,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
     return NextResponse.json({
       campaign,
-      message: "Campaign queued for immediate delivery.",
+      message: `Campaign queued for immediate delivery.${analyticsNotice}`,
     });
   } catch (error) {
     console.error("Marketing campaign send failed:", error);

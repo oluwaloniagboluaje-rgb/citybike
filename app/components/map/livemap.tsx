@@ -38,8 +38,8 @@ const driverIcon = new L.Icon({
 });
 
 export interface LiveMapProps {
-  pickup: { lat: number; lng: number; address: string };
-  dropoff: { lat: number; lng: number; address: string };
+  pickup: { lat: number; lng: number; address: string; directions?: string };
+  dropoff: { lat: number; lng: number; address: string; directions?: string };
   driverPosition?: { lat: number; lng: number } | null;
   locationHistory?: { lat: number; lng: number }[];
   heightClassName?: string;
@@ -164,10 +164,16 @@ export default function LiveMap({
         />
         <FitBounds points={boundsPoints} />
         <Marker position={[pickup.lat, pickup.lng]} icon={pickupIcon}>
-          <Popup>Pickup: {pickup.address}</Popup>
+          <Popup>
+            Pickup: {pickup.address}
+            {pickup.directions ? ` — ${pickup.directions}` : ""}
+          </Popup>
         </Marker>
         <Marker position={[dropoff.lat, dropoff.lng]} icon={dropoffIcon}>
-          <Popup>Drop-off: {dropoff.address}</Popup>
+          <Popup>
+            Drop-off: {dropoff.address}
+            {dropoff.directions ? ` — ${dropoff.directions}` : ""}
+          </Popup>
         </Marker>
         {driverPosition && (
           <Marker position={[driverPosition.lat, driverPosition.lng]} icon={driverIcon}>

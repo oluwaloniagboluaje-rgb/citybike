@@ -50,10 +50,13 @@ export async function POST(
   }
 
   const { stage, photoUrl } = parsed.data;
+  const uploadedAt = new Date();
   if (stage === "pickup") {
     order.pickupPhotoUrl = photoUrl;
+    order.pickupPhotoAt = uploadedAt;
   } else {
     order.deliveryPhotoUrl = photoUrl;
+    order.deliveryPhotoAt = uploadedAt;
   }
   await order.save();
 

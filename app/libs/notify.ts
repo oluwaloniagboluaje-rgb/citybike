@@ -84,17 +84,17 @@ export async function sendSms(
 export async function sendWhatsApp(
   to: string,
   body: string
-): Promise<void> {
+): Promise<boolean> {
   const normalizedTo = normalizePhoneNumber(to);
 
   if (!normalizedTo) {
     console.warn("Could not normalize WhatsApp recipient; skipping WhatsApp send.");
-    return;
+    return false;
   }
 
   if (!twilioClient || !(TWILIO_WHATSAPP_NUMBER || TWILIO_PHONE_NUMBER)) {
     console.warn("Twilio WhatsApp not configured; skipping message send.");
-    return;
+    return false;
   }
 
   try {
@@ -102,7 +102,7 @@ export async function sendWhatsApp(
 
     if (!whatsappFrom) {
       console.warn("Twilio WhatsApp sender not configured; skipping message send.");
-      return;
+      return false;
     }
 
     await twilioClient.messages.create({
@@ -112,8 +112,10 @@ export async function sendWhatsApp(
     });
 
     console.log(`WhatsApp successfully sent to ${normalizedTo}`);
+    return true;
   } catch (err) {
     console.error(`sendWhatsApp failed for ${normalizedTo}`, err);
+    return false;
   }
 }
 

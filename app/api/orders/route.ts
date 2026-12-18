@@ -1,34 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { connectDB } from "@/libs/mongodb";
-import Order from "@/models/order";
+import Order, { type IOrder } from "@/models/order";
 import User from "@/models/User";
+import PromotionCode from "@/models/promotionCode";
 import { getUserFromRequest } from "@/libs/auth";
 import { serverBroadcast, ADMIN_NOTIFICATIONS_CHANNEL } from "@/libs/broadcast";
 import { generateTrackingNumber } from "@/libs/tracking";
 import {
   haversineDistanceKm,
-  calculatePrice,
   requiresCustomerServiceQuote,
 } from "@/libs/pricing";
+import {
+  calculateOrderPricing,
+  getEffectiveServiceType,
+  type OrderPricingResult,
+} from "@/libs/orderPricing";
 import { estimateTransitDurationMs } from "@/libs/eta";
 import { sendMail, getOrderCreatedEmail, getAdminNewOrderEmail } from "@/libs/mailer";
 import { sendSms } from "@/libs/notify";
+import { locationSchema } from "@/libs/locationSchema";
 import { z } from "zod";
+import { calculateDiscountAmount } from "@/libs/discounts";
+
+const ukToNigeriaCategoriesSchema = z
+  .object({
+    generalGoodsWeightKg: z.number().min(0).max(10000),
+    phoneCount: z.number().int().min(0).max(1000),
+    laptopCount: z.number().int().min(0).max(1000),
+    ipadCount: z.number().int().min(0).max(1000),
+  })
+  .refine(
+    (categories) =>
+      categories.generalGoodsWeightKg > 0 ||
+      categories.phoneCount > 0 ||
+      categories.laptopCount > 0 ||
+      categories.ipadCount > 0,
+    "Select at least one UK-to-Nigeria shipping category."
+  );
 
 // Referencing User here (even trivially) prevents production bundlers
 // from tree-shaking this import, which would otherwise silently drop
 // the mongoose.model("User", ...) registration and break populate().
 void User;
-
-const locationSchema = z.object({
-  address: z.string().min(1),
-  city: z.string().min(1),
-  country: z.string().min(1).default("Nigeria"),
-  state: z.string().optional(),
-  postalCode: z.string().optional(),
-  lat: z.number(),
-  lng: z.number(),
-});
 
 const createOrderSchema = z.object({
   pickup: locationSchema,
@@ -51,12 +65,16 @@ const createOrderSchema = z.object({
   recipientName: z.string().min(1),
   recipientPhone: z.string().min(1),
   recipientPhoneCode: z.string().optional(),
-  paymentMethod: z.enum(["bank_transfer", "paystack"]),
+  senderEmail: z.string().email(),
+  recipientEmail: z.string().email().optional(),
+  alternativePhone: z.string().trim().max(32).optional(),
+  declaredItemValueNaira: z.number().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  discountCode: z.string().trim().min(3).max(24).optional(),
+  ukToNigeriaCategories: ukToNigeriaCategoriesSchema.optional(),
+  paymentMethod: z.enum(["bank_transfer", "paystack", "wallet"]),
 });
 
-// Service types where payment is negotiated directly on WhatsApp instead
-// of being calculated automatically — no price is computed or stored.
-const WHATSAPP_PRICED_TYPES = new Set(["local", "interstate"]);
+class InvalidPromotionCodeError extends Error {}
 
 // Interstate orders are tracked manually by the admin at every stage, so
 // an automatic ETA estimate doesn't apply — the admin communicates timing
@@ -237,21 +255,72 @@ export async function POST(req: NextRequest) {
     }
 
     const {
-      pickup,
-      dropoff,
+      pickup: submittedPickup,
+      dropoff: submittedDropoff,
       serviceType,
       shippingSpeed,
       packageSize,
       weightKg,
+      ukToNigeriaCategories,
     } = parsed.data;
 
+    const pickup = submittedPickup;
+    const dropoff = submittedDropoff;
     const isInternational =
       pickup.country.trim().toLowerCase() !== dropoff.country.trim().toLowerCase();
 
-    const finalServiceType =
-      isInternational && serviceType === "local" ? "international" : serviceType;
+    const finalServiceType = getEffectiveServiceType(
+      serviceType,
+      pickup,
+      dropoff
+    );
+    const isUkToNigeriaShipment =
+      finalServiceType === "international" &&
+      pickup.country.trim().toLowerCase() === "united kingdom" &&
+      dropoff.country.trim().toLowerCase() === "nigeria";
 
-    if (finalServiceType === "international" && !weightKg) {
+    if (isUkToNigeriaShipment && !ukToNigeriaCategories) {
+      return NextResponse.json(
+        { error: "Select the UK-to-Nigeria shipment categories." },
+        { status: 400 }
+      );
+    }
+    if (!isUkToNigeriaShipment && ukToNigeriaCategories) {
+      return NextResponse.json(
+        { error: "UK-to-Nigeria categories are only valid for that route." },
+        { status: 400 }
+      );
+    }
+    if (isUkToNigeriaShipment && parsed.data.paymentMethod !== "bank_transfer") {
+      return NextResponse.json(
+        { error: "UK-to-Nigeria shipments are registered without upfront payment." },
+        { status: 400 }
+      );
+    }
+
+    if (serviceType === "interstate") {
+      if (
+        pickup.country.trim().toLowerCase() !== "nigeria" ||
+        dropoff.country.trim().toLowerCase() !== "nigeria"
+      ) {
+        return NextResponse.json(
+          { error: "Interstate rates are available for deliveries within Nigeria." },
+          { status: 400 }
+        );
+      }
+      if (!weightKg || weightKg > 4) {
+        return NextResponse.json(
+          { error: "Interstate delivery is priced for parcels weighing up to 4 kg." },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (
+      finalServiceType === "international" &&
+      !isUkToNigeriaShipment &&
+      !weightKg
+    ) {
       return NextResponse.json(
         { error: "Package weight (kg) is required for international shipments" },
         { status: 400 }
@@ -260,6 +329,7 @@ export async function POST(req: NextRequest) {
 
     if (
       finalServiceType === "international" &&
+      !isUkToNigeriaShipment &&
       weightKg &&
       requiresCustomerServiceQuote({
         pickupCountry: pickup.country,
@@ -277,47 +347,158 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let distanceKm: number | undefined;
+    if (
+      typeof pickup.lat === "number" &&
+      typeof pickup.lng === "number" &&
+      typeof dropoff.lat === "number" &&
+      typeof dropoff.lng === "number"
+    ) {
+      distanceKm = haversineDistanceKm(
+        pickup.lat,
+        pickup.lng,
+        dropoff.lat,
+        dropoff.lng
+      );
+    }
     const trackingNumber = await createUniqueTrackingNumber(pickup.city);
-
-    const distanceKm = haversineDistanceKm(
-      pickup.lat,
-      pickup.lng,
-      dropoff.lat,
-      dropoff.lng
-    );
 
     // Local/interstate orders skip automatic pricing entirely — payment
     // amount is communicated directly to the customer on WhatsApp.
-    const price = WHATSAPP_PRICED_TYPES.has(finalServiceType)
-      ? undefined
-      : calculatePrice({
-          distanceKm,
-          serviceType: finalServiceType,
-          packageSize,
-          weightKg,
-          pickupCountry: pickup.country,
-          dropoffCountry: dropoff.country,
-          packageDescription: parsed.data.packageDescription,
-          shippingSpeed,
-        });
+    let pricing: OrderPricingResult = { price: undefined };
+    if (!isUkToNigeriaShipment) {
+      pricing = calculateOrderPricing({
+        pickup,
+        dropoff,
+        serviceType: finalServiceType,
+        packageSize,
+        weightKg,
+        packageDescription: parsed.data.packageDescription,
+        shippingSpeed,
+      });
+    }
+
+    if (finalServiceType === "interstate" && pricing.price === undefined) {
+      return NextResponse.json(
+        { error: "Select a destination state from the available interstate rate list." },
+        { status: 400 }
+      );
+    }
+    if (
+      parsed.data.paymentMethod !== "bank_transfer" &&
+      pricing.price === undefined
+    ) {
+      return NextResponse.json(
+        { error: "Online payment is available after a delivery price has been confirmed." },
+        { status: 400 }
+      );
+    }
+    if (parsed.data.discountCode && pricing.price === undefined) {
+      return NextResponse.json(
+        { error: "Discount codes can only be used when the delivery price is confirmed." },
+        { status: 400 }
+      );
+    }
 
     // Interstate orders are tracked manually by the admin at every stage,
     // so no automatic ETA is calculated or stored for them.
-    const eta = NO_AUTO_ETA_TYPES.has(finalServiceType)
+    const eta =
+      isUkToNigeriaShipment ||
+      NO_AUTO_ETA_TYPES.has(finalServiceType) ||
+      distanceKm === undefined
       ? undefined
       : new Date(Date.now() + estimateTransitDurationMs(distanceKm, finalServiceType));
 
-    const order = await Order.create({
+    const discountCode = parsed.data.discountCode?.toUpperCase();
+    const discountBasePrice = pricing.price;
+    const orderData = {
       ...parsed.data,
       trackingNumber,
       isInternational,
       serviceType: finalServiceType,
       customer: auth.userId,
-      status: "pending",
-      statusHistory: [{ status: "pending", at: new Date() }],
-      price,
+      status: isUkToNigeriaShipment ? "shipment_created" : "pending",
+      statusHistory: [
+        {
+          status: isUkToNigeriaShipment ? "shipment_created" : "pending",
+          at: new Date(),
+        },
+      ],
+      price: pricing.price,
       eta,
-    });
+    };
+
+    let order: IOrder | null = null;
+    if (discountCode && discountBasePrice !== undefined) {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          const now = new Date();
+          const promotion = await PromotionCode.findOneAndUpdate(
+            {
+              code: discountCode,
+              isActive: true,
+              $and: [
+                {
+                  $or: [
+                    { expiresAt: { $exists: false } },
+                    { expiresAt: null },
+                    { expiresAt: { $gt: now } },
+                  ],
+                },
+                {
+                  $or: [
+                    { maxUses: { $exists: false } },
+                    { maxUses: null },
+                    { $expr: { $lt: ["$usageCount", "$maxUses"] } },
+                  ],
+                },
+              ],
+            },
+            { $inc: { usageCount: 1 } },
+            { new: true, session }
+          );
+          if (!promotion) {
+            throw new InvalidPromotionCodeError(
+              "This discount code is invalid, inactive, expired, or fully redeemed."
+            );
+          }
+
+          const discountAmountNaira = calculateDiscountAmount(
+            discountBasePrice,
+            promotion.discountType,
+            promotion.discountValue
+          );
+          const finalPrice = discountBasePrice - discountAmountNaira;
+          const [createdOrder] = await Order.create(
+            [
+              {
+                ...orderData,
+                discountCode: promotion.code,
+                originalPrice: discountBasePrice,
+                discountAmountNaira,
+                price: finalPrice,
+                paymentStatus: finalPrice === 0 ? "paid" : "pending",
+              },
+            ],
+            { session }
+          );
+          order = createdOrder;
+        });
+      } catch (error) {
+        if (error instanceof InvalidPromotionCodeError) {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        throw error;
+      } finally {
+        await session.endSession();
+      }
+    } else {
+      order = await Order.create(orderData);
+    }
+    if (!order) {
+      throw new Error("Order creation did not return an order.");
+    }
 
     const populated = await Order.findById(order._id)
       .populate("customer", "name phone email")
@@ -325,18 +506,28 @@ export async function POST(req: NextRequest) {
 
     serverBroadcast(ADMIN_NOTIFICATIONS_CHANNEL, "new-order", populated);
 
-    if (populated?.customer?.email) {
+    const confirmationEmails = [
+      populated?.senderEmail ?? populated?.customer?.email,
+      populated?.recipientEmail,
+    ].filter((email): email is string => Boolean(email));
+    if (confirmationEmails.length > 0) {
       try {
         const orderEmail = getOrderCreatedEmail(
-          populated.customer.name,
-          populated.trackingNumber,
-          populated.eta ? new Date(populated.eta).toLocaleString() : undefined
+          populated?.customer?.name ?? "Customer",
+          populated?.trackingNumber ?? trackingNumber,
+          populated?.eta
+            ? new Date(populated.eta).toLocaleString()
+            : undefined
         );
-        await sendMail({
-          to: populated.customer.email,
-          subject: orderEmail.subject,
-          html: orderEmail.html,
-        });
+        await Promise.all(
+          [...new Set(confirmationEmails)].map((to) =>
+            sendMail({
+              to,
+              subject: orderEmail.subject,
+              html: orderEmail.html,
+            })
+          )
+        );
       } catch (mailError) {
         console.error("Order confirmation email failed:", mailError);
       }

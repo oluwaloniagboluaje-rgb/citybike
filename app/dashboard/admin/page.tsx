@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   OrderClient,
   OrderStatus,
+  PaymentStatus,
   ServiceType,
   SERVICE_TYPE_LABELS,
   STATUS_LABELS,
@@ -17,7 +18,7 @@ import {
   supabase,
   ADMIN_NOTIFICATIONS_CHANNEL,
 } from "@/libs/supabaseClient";
-import { geocodeAddress } from "@/libs/geocode";
+import { geocodeAddressOptional } from "@/libs/geocode";
 import { uploadPackagePhoto } from "@/libs/uploadPackagePhoto";
 import {
   groupByDate,
@@ -25,6 +26,11 @@ import {
   DateFilterValue,
 } from "@/libs/dateGroups";
 import OrderDateFilter from "@/components/orders/OrderDateFilter";
+import ReferralRewardsPanel from "@/components/admin/ReferralRewardsPanel";
+import PromotionCodesPanel from "@/components/admin/PromotionCodesPanel";
+import TrackingRemindersPopup from "@/components/admin/TrackingRemindersPopup";
+import UkNigeriaInvoicesPanel from "@/components/admin/UkNigeriaInvoicesPanel";
+import ConcernsPanel from "@/components/admin/ConcernsPanel";
 import StatusModal, {
   StatusModalState,
   CLOSED_MODAL,
@@ -388,6 +394,9 @@ export default function AdminDashboard() {
     useState(false);
 
   const [updatingStatus, setUpdatingStatus] =
+    useState<string | null>(null);
+
+  const [updatingPaymentFor, setUpdatingPaymentFor] =
     useState<string | null>(null);
 
   const [deletingOrderId, setDeletingOrderId] =
@@ -819,7 +828,11 @@ export default function AdminDashboard() {
     }
   }
 
-  async function markAsPaid(orderId: string) {
+  async function updatePaymentStatus(
+    orderId: string,
+    paymentStatus: PaymentStatus
+  ) {
+    setUpdatingPaymentFor(orderId);
     try {
       const res = await fetch(
         `/api/orders/${orderId}/payment-status`,
@@ -829,23 +842,32 @@ export default function AdminDashboard() {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            paymentStatus: "paid",
+            paymentStatus,
           }),
         }
       );
 
-      if (res.ok) {
-        await fetchOrders();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Could not update payment status.");
       }
-    } catch {
+      await fetchOrders();
+    } catch (error) {
       setModal({
         open: true,
         variant: "error",
         title: "Could not update payment",
-        message:
-          "Please check your connection and try again.",
+        message: error instanceof Error
+          ? error.message
+          : "Please check your connection and try again.",
       });
+    } finally {
+      setUpdatingPaymentFor(null);
     }
+  }
+
+  async function markAsPaid(orderId: string) {
+    await updatePaymentStatus(orderId, "paid");
   }
 
   function triggerPickupPhoto(orderId: string) {
@@ -1339,6 +1361,12 @@ export default function AdminDashboard() {
         </Link>
       </div>
 
+      <TrackingRemindersPopup />
+      <ReferralRewardsPanel />
+      <PromotionCodesPanel />
+      <UkNigeriaInvoicesPanel />
+      <ConcernsPanel />
+
       <div className="mt-4 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
@@ -1737,12 +1765,16 @@ export default function AdminDashboard() {
                                 </span>{" "}
                                 {o.pickup.address},{" "}
                                 {o.pickup.city}
-                                {o.pickup.country !==
-                                  "Nigeria"
-                                  ? `, ${o.pickup.country}`
-                                  : ""}
+                                {o.pickup.state ? `, ${o.pickup.state}` : ""}
+                                {o.pickup.postalCode ? ` ${o.pickup.postalCode}` : ""}
+                                {o.pickup.country ? `, ${o.pickup.country}` : ""}
                               </span>
                             </p>
+                            {o.pickup.directions && (
+                              <p className="ml-5 text-xs text-neutral-600">
+                                Pickup directions: {o.pickup.directions}
+                              </p>
+                            )}
 
                             <p className="flex items-start gap-1.5">
                               <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-500" />
@@ -1753,11 +1785,16 @@ export default function AdminDashboard() {
                                 </span>{" "}
                                 {o.dropoff.address},{" "}
                                 {o.dropoff.city}
-                                {o.isInternational
-                                  ? `, ${o.dropoff.country}`
-                                  : ""}
+                                {o.dropoff.state ? `, ${o.dropoff.state}` : ""}
+                                {o.dropoff.postalCode ? ` ${o.dropoff.postalCode}` : ""}
+                                {o.dropoff.country ? `, ${o.dropoff.country}` : ""}
                               </span>
                             </p>
+                            {o.dropoff.directions && (
+                              <p className="ml-5 text-xs text-neutral-600">
+                                Delivery directions: {o.dropoff.directions}
+                              </p>
+                            )}
                           </div>
 
                           {o.eta && (
@@ -2350,7 +2387,9 @@ export default function AdminDashboard() {
                                 o.paymentStatus ===
                                   "paid"
                                   ? "font-medium text-green-700"
-                                  : "font-medium text-yellow-700"
+                                  : o.paymentStatus === "pending"
+                                    ? "font-medium text-yellow-700"
+                                    : "font-medium text-red-700"
                               }
                             >
                               {o.paymentStatus ===
@@ -2359,8 +2398,29 @@ export default function AdminDashboard() {
                                   "cash"
                                   ? "Paid (Cash)"
                                   : "Paid"
-                                : "Pending"}
+                                : o.paymentStatus.charAt(0).toUpperCase() +
+                                  o.paymentStatus.slice(1)}
                             </span>
+
+                            <select
+                              aria-label={`Payment status for ${o.trackingNumber}`}
+                              value={o.paymentStatus}
+                              disabled={updatingPaymentFor === o._id}
+                              onChange={(event) =>
+                                void updatePaymentStatus(
+                                  o._id,
+                                  event.target.value as PaymentStatus
+                                )
+                              }
+                              className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs disabled:opacity-60"
+                            >
+                              <option value="pending">Pending</option>
+                              <option value="paid">Paid</option>
+                              <option value="failed">Failed</option>
+                              <option value="abandoned">Abandoned</option>
+                              <option value="cancelled">Cancelled</option>
+                              <option value="refunded">Refunded</option>
+                            </select>
 
                             {o.proofOfPaymentUrl &&
                               o.paymentStatus ===
@@ -2823,6 +2883,9 @@ function AdminCreateOrderForm({
   const [pickupPostalCode, setPickupPostalCode] =
     useState("");
 
+  const [pickupDirections, setPickupDirections] =
+    useState("");
+
   const [dropoffAddress, setDropoffAddress] =
     useState("");
 
@@ -2833,6 +2896,9 @@ function AdminCreateOrderForm({
     useState("");
 
   const [dropoffPostalCode, setDropoffPostalCode] =
+    useState("");
+
+  const [dropoffDirections, setDropoffDirections] =
     useState("");
 
   const [dropoffCountry, setDropoffCountry] =
@@ -2875,6 +2941,9 @@ function AdminCreateOrderForm({
   const [error, setError] =
     useState("");
 
+  const [locationNotice, setLocationNotice] =
+    useState("");
+
   const [submitting, setSubmitting] =
     useState(false);
 
@@ -2896,36 +2965,23 @@ function AdminCreateOrderForm({
     setSubmitting(true);
 
     try {
-      let pickupLoc;
-      let dropoffLoc;
-
-      try {
-        pickupLoc =
-          await geocodeAddress(
-            pickupAddress,
-            pickupCity,
-            "Nigeria"
-          );
-      } catch {
-        setError(
-          "Could not locate the pickup address. Please check it and try again."
-        );
-        return;
-      }
-
-      try {
-        dropoffLoc =
-          await geocodeAddress(
-            dropoffAddress,
-            dropoffCity,
-            dropoffCountry
-          );
-      } catch {
-        setError(
-          "Could not locate the drop-off address. Please check it and try again."
-        );
-        return;
-      }
+      const [pickupResult, dropoffResult] = await Promise.all([
+        geocodeAddressOptional(pickupAddress, pickupCity, "Nigeria"),
+        geocodeAddressOptional(dropoffAddress, dropoffCity, dropoffCountry),
+      ]);
+      const pickupLoc = pickupResult.location;
+      const dropoffLoc = dropoffResult.location;
+      const missingLocations = [
+        pickupResult.error ? "pickup" : "",
+        dropoffResult.error ? "delivery" : "",
+      ].filter(Boolean);
+      setLocationNotice(
+        missingLocations.length
+          ? `Map assistance could not locate the ${missingLocations.join(
+              " and "
+            )} address. The manual address will still be saved.`
+          : ""
+      );
 
       const cleanRecipientPhone =
         recipientPhone.replace(/\D/g, "");
@@ -2959,8 +3015,8 @@ function AdminCreateOrderForm({
           postalCode:
             pickupPostalCode ||
             undefined,
-          lat: pickupLoc.lat,
-          lng: pickupLoc.lng,
+          directions: pickupDirections || undefined,
+          ...(pickupLoc || {}),
         },
 
         dropoff: {
@@ -2972,8 +3028,8 @@ function AdminCreateOrderForm({
           postalCode:
             dropoffPostalCode ||
             undefined,
-          lat: dropoffLoc.lat,
-          lng: dropoffLoc.lng,
+          directions: dropoffDirections || undefined,
+          ...(dropoffLoc || {}),
         },
 
         serviceType,
@@ -3105,6 +3161,11 @@ function AdminCreateOrderForm({
         <p className="mt-1 font-mono text-xl font-bold tracking-wide text-green-800">
           #{createdOrder.trackingNumber}
         </p>
+        {locationNotice && (
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            {locationNotice}
+          </p>
+        )}
 
         {whatsappPhone && (
           <a
@@ -3301,7 +3362,8 @@ function AdminCreateOrderForm({
 
           <input
             required
-            placeholder="Street address"
+            placeholder="Street, landmark, bus stop, estate, or compound"
+            maxLength={500}
             value={pickupAddress}
             onChange={(e) =>
               setPickupAddress(
@@ -3314,6 +3376,7 @@ function AdminCreateOrderForm({
           <input
             required
             placeholder="City (e.g. Ibadan)"
+            maxLength={100}
             value={pickupCity}
             onChange={(e) =>
               setPickupCity(
@@ -3344,6 +3407,14 @@ function AdminCreateOrderForm({
             }
             className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
           />
+
+          <textarea
+            value={pickupDirections}
+            onChange={(e) => setPickupDirections(e.target.value)}
+            placeholder="Additional pickup directions (optional)"
+            maxLength={500}
+            className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
+          />
         </fieldset>
 
         <fieldset className="space-y-2 rounded-md border border-neutral-200 p-3">
@@ -3355,7 +3426,8 @@ function AdminCreateOrderForm({
 
           <input
             required
-            placeholder="Street address"
+            placeholder="Street, landmark, bus stop, estate, or compound"
+            maxLength={500}
             value={dropoffAddress}
             onChange={(e) =>
               setDropoffAddress(
@@ -3368,6 +3440,7 @@ function AdminCreateOrderForm({
           <input
             required
             placeholder="City"
+            maxLength={100}
             value={dropoffCity}
             onChange={(e) =>
               setDropoffCity(
@@ -3396,6 +3469,14 @@ function AdminCreateOrderForm({
                 e.target.value
               )
             }
+            className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
+          />
+
+          <textarea
+            value={dropoffDirections}
+            onChange={(e) => setDropoffDirections(e.target.value)}
+            placeholder="Additional delivery directions (optional)"
+            maxLength={500}
             className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm"
           />
 
@@ -3611,6 +3692,10 @@ function AdminCreateOrderForm({
         </div>
       </div>
 
+      {locationNotice && (
+        <p className="text-sm text-amber-700">{locationNotice}</p>
+      )}
+
       {error && (
         <p className="text-sm text-red-600">
           {error}
@@ -3623,7 +3708,7 @@ function AdminCreateOrderForm({
         className="rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-60"
       >
         {submitting
-          ? "Locating addresses & submitting..."
+          ? "Submitting order..."
           : "Create Order"}
       </button>
     </form>

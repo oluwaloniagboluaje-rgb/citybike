@@ -67,6 +67,7 @@ export type ShippingSpeed =
 export const PAYMENT_METHODS = [
   "bank_transfer",
   "paystack",
+  "wallet",
   "cash",
 ] as const;
 
@@ -81,10 +82,32 @@ export const PAYMENT_STATUSES = [
   "pending",
   "paid",
   "failed",
+  "abandoned",
+  "cancelled",
+  "refunded",
 ] as const;
 
 export type PaymentStatus =
   (typeof PAYMENT_STATUSES)[number];
+
+export interface IUkToNigeriaCategories {
+  generalGoodsWeightKg: number;
+  phoneCount: number;
+  laptopCount: number;
+  ipadCount: number;
+}
+
+export interface IUkToNigeriaInvoice {
+  generalGoodsGbp: number;
+  handlingFeeGbp: number;
+  phonesGbp: number;
+  laptopsGbp: number;
+  ipadsGbp: number;
+  totalGbp: number;
+  exchangeRateNgnPerGbp: number;
+  amountNaira: number;
+  issuedAt: Date;
+}
 
 /* =========================================================
    DHL STATUS
@@ -144,8 +167,9 @@ export interface ILocationPoint {
   country: string;
   state?: string;
   postalCode?: string;
-  lat: number;
-  lng: number;
+  directions?: string;
+  lat?: number;
+  lng?: number;
 }
 
 /* =========================================================
@@ -209,6 +233,7 @@ export interface IOrder extends Document {
 
   senderName?: string;
   senderPhone?: string;
+  senderEmail?: string;
 
   isAdminCreated?: boolean;
 
@@ -232,6 +257,13 @@ export interface IOrder extends Document {
   recipientName: string;
   recipientPhone: string;
   recipientPhoneCode?: string;
+  recipientEmail?: string;
+  alternativePhone?: string;
+  declaredItemValueNaira?: number;
+
+  ukToNigeriaCategories?: IUkToNigeriaCategories;
+
+  ukToNigeriaInvoice?: IUkToNigeriaInvoice;
 
   pickupTime: Date;
   eta?: Date;
@@ -246,20 +278,29 @@ export interface IOrder extends Document {
     IInternationalStatusHistoryEntry[];
 
   price?: number;
+  originalPrice?: number;
+  discountCode?: string;
+  discountAmountNaira?: number;
+  lastTrackingReminderAt?: Date;
+  lastTrackingReminderAttemptAt?: Date;
+  trackingReminderClaimedAt?: Date;
 
   lastLocation?: ILastLocation;
 
   locationHistory: ILocationHistoryEntry[];
 
   paymentMethod: PaymentMethod;
+  paymentReference?: string;
 
   paymentStatus: PaymentStatus;
 
   proofOfPaymentUrl?: string;
 
   pickupPhotoUrl?: string;
+  pickupPhotoAt?: Date;
 
   deliveryPhotoUrl?: string;
+  deliveryPhotoAt?: Date;
 
   externalTrackingNumber?: string;
 
@@ -280,12 +321,14 @@ const LocationPointSchema =
         type: String,
         required: true,
         trim: true,
+        maxlength: 500,
       },
 
       city: {
         type: String,
         required: true,
         trim: true,
+        maxlength: 100,
       },
 
       country: {
@@ -293,26 +336,33 @@ const LocationPointSchema =
         required: true,
         default: "Nigeria",
         trim: true,
+        maxlength: 100,
       },
 
       state: {
         type: String,
         trim: true,
+        maxlength: 100,
       },
 
       postalCode: {
         type: String,
         trim: true,
+        maxlength: 32,
+      },
+
+      directions: {
+        type: String,
+        trim: true,
+        maxlength: 500,
       },
 
       lat: {
         type: Number,
-        required: true,
       },
 
       lng: {
         type: Number,
-        required: true,
       },
     },
     {
@@ -509,6 +559,12 @@ const OrderSchema =
         trim: true,
       },
 
+      senderEmail: {
+        type: String,
+        trim: true,
+        lowercase: true,
+      },
+
       isAdminCreated: {
         type: Boolean,
         default: false,
@@ -607,6 +663,42 @@ const OrderSchema =
         trim: true,
       },
 
+      recipientEmail: {
+        type: String,
+        trim: true,
+        lowercase: true,
+      },
+
+      alternativePhone: {
+        type: String,
+        trim: true,
+        maxlength: 32,
+      },
+
+      declaredItemValueNaira: {
+        type: Number,
+        min: 0,
+      },
+
+      ukToNigeriaCategories: {
+        generalGoodsWeightKg: { type: Number, min: 0 },
+        phoneCount: { type: Number, min: 0 },
+        laptopCount: { type: Number, min: 0 },
+        ipadCount: { type: Number, min: 0 },
+      },
+
+      ukToNigeriaInvoice: {
+        generalGoodsGbp: { type: Number, min: 0 },
+        handlingFeeGbp: { type: Number, min: 0 },
+        phonesGbp: { type: Number, min: 0 },
+        laptopsGbp: { type: Number, min: 0 },
+        ipadsGbp: { type: Number, min: 0 },
+        totalGbp: { type: Number, min: 0 },
+        exchangeRateNgnPerGbp: { type: Number, min: 0 },
+        amountNaira: { type: Number, min: 0 },
+        issuedAt: Date,
+      },
+
       /* =====================================================
          DATES
       ===================================================== */
@@ -670,6 +762,27 @@ const OrderSchema =
         min: 0,
       },
 
+      originalPrice: {
+        type: Number,
+        min: 0,
+      },
+
+      discountCode: {
+        type: String,
+        trim: true,
+        uppercase: true,
+        maxlength: 24,
+      },
+
+      discountAmountNaira: {
+        type: Number,
+        min: 0,
+      },
+
+      lastTrackingReminderAt: Date,
+      lastTrackingReminderAttemptAt: Date,
+      trackingReminderClaimedAt: Date,
+
       /* =====================================================
          CURRENT DRIVER LOCATION
       ===================================================== */
@@ -695,6 +808,12 @@ const OrderSchema =
         type: String,
         enum: PAYMENT_METHODS,
         required: true,
+      },
+
+      paymentReference: {
+        type: String,
+        trim: true,
+        index: true,
       },
 
       /* =====================================================
@@ -726,6 +845,8 @@ const OrderSchema =
         trim: true,
       },
 
+      pickupPhotoAt: Date,
+
       /* =====================================================
          DELIVERY PHOTO
       ===================================================== */
@@ -734,6 +855,8 @@ const OrderSchema =
         type: String,
         trim: true,
       },
+
+      deliveryPhotoAt: Date,
 
       /* =====================================================
          EXTERNAL TRACKING NUMBER

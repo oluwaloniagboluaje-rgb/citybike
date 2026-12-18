@@ -17,6 +17,7 @@ export default function RegisterForm({
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("customer");
   const [vehicleType, setVehicleType] = useState("Motorbike");
+  const [referralCode, setReferralCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -41,6 +42,12 @@ export default function RegisterForm({
           role: nextPath ? "customer" : role,
           vehicleType:
             !nextPath && role === "driver" ? vehicleType : undefined,
+          referralCode:
+            role === "customer"
+              ? referralCode.trim() ||
+                new URLSearchParams(window.location.search).get("ref") ||
+                undefined
+              : undefined,
         }),
       });
       const data = await res.json();
@@ -126,6 +133,20 @@ export default function RegisterForm({
             className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
           />
         </div>
+
+        {(nextPath || role === "customer") && (
+          <div>
+            <label className="mb-1 block text-sm font-medium text-neutral-700">
+              Referral code (optional)
+            </label>
+            <input
+              value={referralCode}
+              onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+              maxLength={24}
+              className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+            />
+          </div>
+        )}
 
         {(nextPath || role === "customer") && (
           <p className="text-xs text-neutral-500">

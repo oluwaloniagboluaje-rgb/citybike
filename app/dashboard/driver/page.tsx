@@ -296,10 +296,26 @@ export default function DriverDashboard() {
                   </p>
                   <p className="mt-1 text-xs text-neutral-500">
                     Pickup address: {o.pickup.address}, {o.pickup.city}
+                    {o.pickup.state ? `, ${o.pickup.state}` : ""}
+                    {o.pickup.postalCode ? ` ${o.pickup.postalCode}` : ""}
+                    {o.pickup.country ? `, ${o.pickup.country}` : ""}
                   </p>
                   <p className="text-xs text-neutral-500">
                     Drop-off address: {o.dropoff.address}, {o.dropoff.city}
+                    {o.dropoff.state ? `, ${o.dropoff.state}` : ""}
+                    {o.dropoff.postalCode ? ` ${o.dropoff.postalCode}` : ""}
+                    {o.dropoff.country ? `, ${o.dropoff.country}` : ""}
                   </p>
+                  {o.pickup.directions && (
+                    <p className="text-xs text-neutral-600">
+                      Pickup directions: {o.pickup.directions}
+                    </p>
+                  )}
+                  {o.dropoff.directions && (
+                    <p className="text-xs text-neutral-600">
+                      Delivery directions: {o.dropoff.directions}
+                    </p>
+                  )}
                   {senderLabel && (
                     <p className="mt-1 text-sm text-neutral-500">
                       Sender: {senderLabel}

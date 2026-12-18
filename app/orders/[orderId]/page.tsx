@@ -23,6 +23,7 @@ import {
 import StatusBadge from "@/components/ui/statusbadge";
 import LiveMap from "@/components/map/livemapClient";
 import ChatBox from "@/components/chat/chatBox";
+import UkNigeriaInvoiceCard from "@/components/orders/UkNigeriaInvoiceCard";
 
 import {
   supabase,
@@ -39,6 +40,7 @@ import {
   Plane,
   Ship,
   FileCheck,
+  Printer,
 } from "lucide-react";
 
 /* =========================================================
@@ -1014,12 +1016,30 @@ export default function OrderDetailPage() {
               ? `, ${order.dropoff.country}`
               : ""}
           </p>
+          {order.pickup.directions && (
+            <p className="mt-1 text-sm text-neutral-600">
+              Pickup directions: {order.pickup.directions}
+            </p>
+          )}
+          {order.dropoff.directions && (
+            <p className="mt-1 text-sm text-neutral-600">
+              Delivery directions: {order.dropoff.directions}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col items-end gap-2">
           <StatusBadge
             status={order.status}
           />
+
+          <Link
+            href={`/orders/${order._id}/label`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Shipping label
+          </Link>
 
           <span
             className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${service.badgeClass}`}
@@ -1078,6 +1098,11 @@ export default function OrderDetailPage() {
           </div>
         </div>
       )}
+
+      <UkNigeriaInvoiceCard
+        order={order}
+        canPay={user.role === "customer"}
+      />
 
       {/* ===================================================
           ORDER INFORMATION
@@ -1217,19 +1242,30 @@ export default function OrderDetailPage() {
       =================================================== */}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <LiveMap
-          pickup={order.pickup}
-          dropoff={order.dropoff}
-          driverPosition={
-            driverPosition
-          }
-          locationHistory={
-            order.locationHistory
-          }
-          isInternational={
-            order.isInternational
-          }
-        />
+        {order.pickup.lat !== undefined &&
+        order.pickup.lng !== undefined &&
+        order.dropoff.lat !== undefined &&
+        order.dropoff.lng !== undefined ? (
+          <LiveMap
+            pickup={{
+              ...order.pickup,
+              lat: order.pickup.lat!,
+              lng: order.pickup.lng!,
+            }}
+            dropoff={{
+              ...order.dropoff,
+              lat: order.dropoff.lat!,
+              lng: order.dropoff.lng!,
+            }}
+            driverPosition={driverPosition}
+            locationHistory={order.locationHistory}
+            isInternational={order.isInternational}
+          />
+        ) : (
+          <p className="rounded-lg border border-neutral-200 p-4 text-sm text-neutral-600">
+            A map pin is not available for this address. The manual address details are saved with the order.
+          </p>
+        )}
 
         <ChatBox
           orderId={order._id}

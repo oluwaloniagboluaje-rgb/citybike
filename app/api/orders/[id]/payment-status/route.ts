@@ -3,9 +3,17 @@ import { connectDB } from "@/libs/mongodb";
 import Order from "@/models/order";
 import { getUserFromRequest } from "@/libs/auth";
 import { z } from "zod";
+import { ensureReferralRewardForCustomer } from "@/libs/referrals";
 
 const paymentStatusSchema = z.object({
-  paymentStatus: z.enum(["pending", "paid", "failed"]),
+  paymentStatus: z.enum([
+    "pending",
+    "paid",
+    "failed",
+    "abandoned",
+    "cancelled",
+    "refunded",
+  ]),
 });
 
 export async function POST(
@@ -36,14 +44,24 @@ export async function POST(
     );
   }
 
-  const order = await Order.findByIdAndUpdate(
-    id,
-    { paymentStatus: parsed.data.paymentStatus },
-    { new: true }
-  );
+  const order = await Order.findById(id);
 
   if (!order) {
     return NextResponse.json({ error: "Order not found" }, { status: 404 });
+  }
+
+  order.paymentStatus = parsed.data.paymentStatus;
+  await order.save();
+
+  if (
+    parsed.data.paymentStatus === "paid" &&
+    ["delivered", "delivery_confirmed", "delivered_by_courier"].includes(order.status)
+  ) {
+    try {
+      await ensureReferralRewardForCustomer(order.customer.toString());
+    } catch (referralError) {
+      console.error("Could not update referral delivery progress:", referralError);
+    }
   }
 
   return NextResponse.json({ order });

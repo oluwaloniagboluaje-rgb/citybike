@@ -10,6 +10,8 @@ import {
 import { sendMail, getWelcomeEmail } from "@/libs/mailer";
 import { syncMarketingContactConsent } from "@/libs/resendMarketing";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import mongoose from "mongoose";
 
 const registerSchema = z.object({
   name: z.string().min(2),
@@ -18,6 +20,7 @@ const registerSchema = z.object({
   phone: z.string().min(6),
   role: z.enum(["customer", "admin", "driver"]).default("customer"),
   vehicleType: z.string().optional(),
+  referralCode: z.string().trim().max(24).optional(),
   marketingConsent: z.boolean().default(false),
 });
 
@@ -41,6 +44,7 @@ export async function POST(req: NextRequest) {
       phone,
       role,
       vehicleType,
+      referralCode: submittedReferralCode,
       marketingConsent,
     } = parsed.data;
     const effectiveRole = resolveUserRole(email, role);
@@ -53,6 +57,38 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let referrer: typeof existing = null;
+    if (submittedReferralCode && effectiveRole === "customer") {
+      const code = submittedReferralCode.toUpperCase();
+      referrer = await User.findOne({ referralCode: code, role: "customer" });
+      if (!referrer && /^[a-f\d]{24}$/i.test(code) && mongoose.Types.ObjectId.isValid(code)) {
+        referrer = await User.findOne({ _id: code, role: "customer" });
+      }
+      if (!referrer) {
+        return NextResponse.json(
+          { error: "That referral code is invalid." },
+          { status: 400 }
+        );
+      }
+    }
+
+    let customerReferralCode: string | undefined;
+    if (effectiveRole === "customer") {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const candidate = randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
+        if (!(await User.exists({ referralCode: candidate }))) {
+          customerReferralCode = candidate;
+          break;
+        }
+      }
+      if (!customerReferralCode) {
+        return NextResponse.json(
+          { error: "Could not create your account right now. Please try again." },
+          { status: 503 }
+        );
+      }
+    }
+
     const hashed = await hashPassword(password);
     const user = await User.create({
       name,
@@ -60,6 +96,8 @@ export async function POST(req: NextRequest) {
       password: hashed,
       phone,
       role: effectiveRole,
+      referralCode: customerReferralCode,
+      referredBy: referrer?._id,
       marketingConsent:
         effectiveRole === "customer" && marketingConsent,
       marketingConsentAt:

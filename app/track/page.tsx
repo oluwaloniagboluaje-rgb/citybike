@@ -1089,25 +1089,32 @@ function PublicTrackPageInner() {
 
           {/* MAP */}
 
-          <LiveMap
-            pickup={{
-              ...result.pickup,
-              address: result.pickup.city,
-            }}
-            dropoff={{
-              ...result.dropoff,
-              address: result.dropoff.city,
-            }}
-            driverPosition={
-              result.lastLocation
-            }
-            locationHistory={
-              result.locationHistory
-            }
-            isInternational={isInternationalShipment(
-              result
-            )}
-          />
+          {result.pickup.lat !== undefined &&
+          result.pickup.lng !== undefined &&
+          result.dropoff.lat !== undefined &&
+          result.dropoff.lng !== undefined ? (
+            <LiveMap
+              pickup={{
+                ...result.pickup,
+                address: result.pickup.city,
+                lat: result.pickup.lat!,
+                lng: result.pickup.lng!,
+              }}
+              dropoff={{
+                ...result.dropoff,
+                address: result.dropoff.city,
+                lat: result.dropoff.lat!,
+                lng: result.dropoff.lng!,
+              }}
+              driverPosition={result.lastLocation}
+              locationHistory={result.locationHistory}
+              isInternational={isInternationalShipment(result)}
+            />
+          ) : (
+            <p className="rounded-lg border border-neutral-200 p-4 text-sm text-neutral-600">
+              Map pins are unavailable for this shipment. Contact the delivery team for directions.
+            </p>
+          )}
 
           {/* TRACKING TIMELINE */}
 

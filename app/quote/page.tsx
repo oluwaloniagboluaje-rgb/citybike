@@ -5,6 +5,9 @@ type QuoteSearchParams = {
   shippingSpeed?: string | string[];
   approxWeight?: string | string[];
   destinationCountry?: string | string[];
+  phoneCount?: string | string[];
+  laptopCount?: string | string[];
+  ipadCount?: string | string[];
 };
 
 function firstParam(value: string | string[] | undefined): string {
@@ -24,6 +27,9 @@ export default async function QuotePage({
       shippingSpeed={firstParam(params.shippingSpeed)}
       weightKg={firstParam(params.approxWeight)}
       destinationCountry={firstParam(params.destinationCountry)}
+      phoneCount={firstParam(params.phoneCount)}
+      laptopCount={firstParam(params.laptopCount)}
+      ipadCount={firstParam(params.ipadCount)}
     />
   );
 }
