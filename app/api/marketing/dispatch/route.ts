@@ -148,7 +148,7 @@ export async function POST(request: NextRequest) {
           status: { $in: ["scheduled", "preparing", "queued", "sending"] },
         },
         { $set: { batchNumber: nextBatchNumber } },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!advanced) {
         return NextResponse.json({ received: true, stale: true });

@@ -146,7 +146,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           resendContactImportId: 1,
         },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!campaign) {
       return NextResponse.json(

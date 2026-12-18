@@ -240,7 +240,7 @@ export async function PATCH(
       id,
       updateData,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     )

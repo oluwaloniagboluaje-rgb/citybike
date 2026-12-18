@@ -456,7 +456,7 @@ export async function POST(req: NextRequest) {
               ],
             },
             { $inc: { usageCount: 1 } },
-            { new: true, session }
+            { returnDocument: "after", session }
           );
           if (!promotion) {
             throw new InvalidPromotionCodeError(

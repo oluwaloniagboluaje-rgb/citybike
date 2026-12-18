@@ -81,7 +81,7 @@ async function prepareCampaign(campaignId: string): Promise<boolean> {
         workerLockedUntil: new Date(now.getTime() + WORKER_LOCK_MS),
       },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!campaign) return false;
 
@@ -540,7 +540,7 @@ export async function processCampaignBroadcast(
       ],
     },
     { $set: { workerLockedUntil: new Date(now.getTime() + WORKER_LOCK_MS) } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!campaign) {
     const current = await MarketingCampaign.findById(campaignId)
@@ -766,7 +766,7 @@ export async function processCampaignBatch(
         workerLockedUntil: new Date(now.getTime() + WORKER_LOCK_MS),
       },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!campaign) {
     const current = await MarketingCampaign.findById(id).select("status").lean();
@@ -1142,7 +1142,7 @@ export async function processDueMarketingCampaigns(): Promise<{
             status: { $in: ["queued", "sending"] },
           },
           { $set: { batchNumber: nextBatchNumber } },
-          { new: true }
+          { returnDocument: "after" }
         );
         if (!advanced) continue;
         await publishMarketingDispatch({

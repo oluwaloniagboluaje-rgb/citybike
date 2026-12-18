@@ -79,7 +79,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     const campaign = await MarketingCampaign.findOneAndUpdate(
       { _id: id, status: { $in: ["draft", "scheduled"] } },
       { $set: update },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
     if (!campaign) {
       return NextResponse.json(

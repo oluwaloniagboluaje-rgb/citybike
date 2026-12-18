@@ -125,7 +125,7 @@ export async function completeWalletTopUp(
           amountKobo: verifiedAmountKobo,
         },
         { $set: { status: "completed" } },
-        { new: true, session }
+        { returnDocument: "after", session }
       );
       if (!transaction) {
         const alreadyCompleted = await WalletTransaction.exists({

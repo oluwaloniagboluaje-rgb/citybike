@@ -126,7 +126,7 @@ export async function GET(req: NextRequest) {
         ],
       },
       { $set: { trackingReminderClaimedAt: claimedAt } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!claimed) continue;
 

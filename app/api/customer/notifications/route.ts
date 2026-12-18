@@ -240,7 +240,7 @@ export async function PATCH(req: NextRequest) {
   await NotificationRead.findOneAndUpdate(
     { user: auth.userId, notificationId: parsed.data.notificationId },
     { $set: { readAt: new Date() } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
   return NextResponse.json({ success: true });
 }

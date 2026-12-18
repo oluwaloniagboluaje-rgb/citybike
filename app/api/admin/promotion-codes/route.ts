@@ -120,7 +120,7 @@ export async function PATCH(req: NextRequest) {
   const code = await PromotionCode.findByIdAndUpdate(
     parsed.data.codeId,
     { $set: { isActive: parsed.data.isActive } },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   )
     .select("code discountType discountValue expiresAt maxUses usageCount isActive createdAt")
     .lean();
