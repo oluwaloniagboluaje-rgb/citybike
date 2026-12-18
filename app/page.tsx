@@ -188,7 +188,7 @@ function ServiceCard({
 }: {
   icon: React.ReactNode;
   title: string;
-  desc: string;
+  desc: string
 }) {
   return (
     <div className="flex gap-3 rounded-lg border border-neutral-200 bg-white p-4">
