@@ -144,13 +144,13 @@ test("calculates UK-to-Nigeria category charges and converts the final invoice t
     2000
   );
 
-  assert.equal(invoice.generalGoodsGbp, 13.6);
-  assert.equal(invoice.handlingFeeGbp, 5);
+  assert.equal(invoice.generalGoodsNaira, 39000);
+  assert.equal(invoice.handlingFeeNaira, 0);
   assert.equal(invoice.phonesGbp, 30);
   assert.equal(invoice.laptopsGbp, 40);
   assert.equal(invoice.ipadsGbp, 40);
-  assert.equal(invoice.totalGbp, 128.6);
-  assert.equal(invoice.amountNaira, 257200);
+  assert.equal(invoice.totalGbp, 110);
+  assert.equal(invoice.amountNaira, 259000);
 });
 
 test("does not charge handling when the shipment contains no general goods", () => {
@@ -164,8 +164,60 @@ test("does not charge handling when the shipment contains no general goods", () 
     2000
   );
 
-  assert.equal(invoice.handlingFeeGbp, 0);
+  assert.equal(invoice.generalGoodsNaira, 0);
+  assert.equal(invoice.handlingFeeNaira, 0);
   assert.equal(invoice.totalGbp, 30);
+});
+
+test("uses UK-to-Nigeria Naira weight tiers and overweight handling", () => {
+  const fixed = {
+    1: 30000,
+    2: 39000,
+    3: 47000,
+    4: 56000,
+    5: 65000,
+    6: 79000,
+    7: 85000,
+    8: 100000,
+    9: 100000,
+  };
+
+  for (const [weight, expected] of Object.entries(fixed)) {
+    const result = calculateUkToNigeriaInvoice(
+      {
+        generalGoodsWeightKg: Number(weight),
+        phoneCount: 0,
+        laptopCount: 0,
+        ipadCount: 0,
+      },
+      1600
+    );
+    assert.equal(result.amountNaira, expected);
+  }
+
+  const tenKg = calculateUkToNigeriaInvoice(
+    {
+      generalGoodsWeightKg: 10,
+      phoneCount: 0,
+      laptopCount: 0,
+      ipadCount: 0,
+    },
+    1600
+  );
+  assert.equal(tenKg.generalGoodsNaira, 100000);
+  assert.equal(tenKg.handlingFeeNaira, 10000);
+  assert.equal(tenKg.amountNaira, 110000);
+
+  const elevenKg = calculateUkToNigeriaInvoice(
+    {
+      generalGoodsWeightKg: 11,
+      phoneCount: 0,
+      laptopCount: 0,
+      ipadCount: 0,
+    },
+    1600
+  );
+  assert.equal(elevenKg.amountNaira, 119000);
 });
 
 test("counts only Monday through Saturday operational hours in Lagos", () => {

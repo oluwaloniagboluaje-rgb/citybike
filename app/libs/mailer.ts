@@ -149,16 +149,12 @@ export function getUkToNigeriaInvoiceEmail(params: {
     subject: `Payment invoice for shipment #${trackingNumber}`,
     text:
       `Hello ${params.customerName}, your UK-to-Nigeria shipment has arrived in Lagos. ` +
-      `The final invoice is £${params.totalGbp.toFixed(2)} at ` +
-      `₦${params.exchangeRateNgnPerGbp.toLocaleString("en-NG")} per GBP, ` +
-      `totalling ₦${amountNaira}. Pay or view your shipment: ${params.paymentUrl}`,
+      `The final invoice is ₦${amountNaira}. Pay or view your shipment: ${params.paymentUrl}`,
     html: `
       <div style="font-family: Arial, sans-serif; color: #1f2937;">
         <h1 style="color: #f97316;">Your shipment invoice is ready</h1>
         <p>Hello ${customerName},</p>
         <p>Your UK-to-Nigeria shipment <strong>#${trackingNumber}</strong> has arrived in Lagos.</p>
-        <p>Final shipping total: <strong>£${params.totalGbp.toFixed(2)}</strong></p>
-        <p>Exchange rate: <strong>₦${params.exchangeRateNgnPerGbp.toLocaleString("en-NG")} per £1</strong></p>
         <p>Amount due: <strong>₦${amountNaira}</strong></p>
         <p style="margin: 20px 0;">
           <a href="${paymentUrl}" style="background-color: #ea580c; color: #ffffff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">

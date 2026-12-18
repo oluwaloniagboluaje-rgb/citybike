@@ -52,7 +52,7 @@ const ROUTE_DETAIL: Record<
   }
 > = {
   uk_to_nigeria: {
-    summary: "General goods are £6.80/kg plus a £5 handling fee; phones are £30 each, laptops and iPads are £40 each.",
+    summary: "General goods: 1kg ₦30,000; 2kg ₦39,000; 3kg ₦47,000; 4kg ₦56,000; 5kg ₦65,000. Phones are £30 each, laptops and iPads are £40 each.",
     note: "Register your categories now. The final Naira invoice is issued when the shipment arrives in Lagos.",
   },
   nigeria_to_uk: {

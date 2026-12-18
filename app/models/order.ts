@@ -690,6 +690,8 @@ const OrderSchema =
       ukToNigeriaInvoice: {
         generalGoodsGbp: { type: Number, min: 0 },
         handlingFeeGbp: { type: Number, min: 0 },
+        generalGoodsNaira: { type: Number, min: 0 },
+        handlingFeeNaira: { type: Number, min: 0 },
         phonesGbp: { type: Number, min: 0 },
         laptopsGbp: { type: Number, min: 0 },
         ipadsGbp: { type: Number, min: 0 },

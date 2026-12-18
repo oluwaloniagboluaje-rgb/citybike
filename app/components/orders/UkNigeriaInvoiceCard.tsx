@@ -43,8 +43,13 @@ export default function UkNigeriaInvoiceCard({
       <h2 className="font-semibold text-orange-950">UK-to-Nigeria final invoice</h2>
       <dl className="mt-3 grid gap-2 text-sm text-neutral-700 sm:grid-cols-2">
         <div>
-          <dt className="text-xs text-neutral-500">GBP shipping total</dt>
-          <dd className="font-medium">£{invoice.totalGbp.toFixed(2)}</dd>
+          <dt className="text-xs text-neutral-500">General goods shipping</dt>
+          <dd className="font-medium">
+            ₦{(
+              (invoice.generalGoodsNaira ?? 0) +
+              (invoice.handlingFeeNaira ?? 0)
+            ).toLocaleString("en-NG")}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-neutral-500">Exchange rate</dt>

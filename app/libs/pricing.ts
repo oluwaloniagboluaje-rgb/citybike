@@ -1,4 +1,5 @@
 import type { ServiceType, ShippingSpeed } from "@/models/order";
+import { calculateUkToNigeriaGeneralGoodsNaira } from "./ukNigeriaInvoice";
 
 export function haversineDistanceKm(
   lat1: number,
@@ -188,8 +189,6 @@ const NIGERIA_INTERNATIONAL_HANDLING_FEE = 10000;
 const MAX_SELF_SERVICE_EXPRESS_WEIGHT_KG = 5;
 
 const POUND_TO_NAIRA = 1600;
-const UK_TO_NIGERIA_GENERAL_RATE_POUND = 6.8;
-const UK_TO_NIGERIA_HANDLING_FEE_POUND = 5;
 const UK_TO_NIGERIA_PHONE_RATE_POUND = 30;
 const UK_TO_NIGERIA_LAPTOP_RATE_POUND = 40;
 const SEA_CARGO_BARREL_RATE_POUND = 120;
@@ -355,10 +354,8 @@ export function calculatePrice(params: {
       if (isPhoneOrPowerbank(description)) {
         return roundNaira(UK_TO_NIGERIA_PHONE_RATE_POUND);
       }
-      return roundNaira(
-        weight * UK_TO_NIGERIA_GENERAL_RATE_POUND +
-          UK_TO_NIGERIA_HANDLING_FEE_POUND
-      );
+      const generalGoods = calculateUkToNigeriaGeneralGoodsNaira(weight);
+      return generalGoods.generalGoodsNaira + generalGoods.handlingFeeNaira;
     }
 
     if (destination === "ireland") {

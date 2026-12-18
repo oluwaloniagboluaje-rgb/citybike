@@ -133,9 +133,7 @@ export default function UkNigeriaInvoicesPanel() {
 
                 {order.ukToNigeriaInvoice && (
                   <p className="mt-2 text-sm text-neutral-700">
-                    Invoice: £{order.ukToNigeriaInvoice.totalGbp.toFixed(2)} at
-                    {" "}₦{order.ukToNigeriaInvoice.exchangeRateNgnPerGbp.toLocaleString("en-NG")}/£
-                    {" "}· <strong>₦{order.ukToNigeriaInvoice.amountNaira.toLocaleString("en-NG")}</strong>
+                    Invoice: <strong>₦{order.ukToNigeriaInvoice.amountNaira.toLocaleString("en-NG")}</strong>
                     {" "}· payment {order.paymentStatus}
                   </p>
                 )}

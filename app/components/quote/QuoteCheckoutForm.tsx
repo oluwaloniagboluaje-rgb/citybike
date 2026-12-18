@@ -135,7 +135,7 @@ export default function QuoteCheckoutForm({
     ukCategories.phoneCount +
     ukCategories.laptopCount +
     ukCategories.ipadCount;
-  const ukGbpEstimate = calculateUkToNigeriaGbpTotal(ukCategories).totalGbp;
+  const ukEstimate = calculateUkToNigeriaGbpTotal(ukCategories);
   const ukCategoryDescription = [
     ukCategories.generalGoodsWeightKg > 0
       ? `General goods (${ukCategories.generalGoodsWeightKg} kg)`
@@ -384,11 +384,11 @@ export default function QuoteCheckoutForm({
       </p>
       <div className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4">
         <p className="text-sm text-green-800">
-          {isUkToNigeria ? "Current GBP estimate" : "Estimated shipping price"}
+          {isUkToNigeria ? "Current Naira estimate" : "Estimated shipping price"}
         </p>
         <p className="mt-1 text-2xl font-bold text-neutral-900">
           {isUkToNigeria
-            ? `£${ukGbpEstimate.toFixed(2)}`
+            ? `₦${ukEstimate.totalNaira.toLocaleString("en-NG")}`
             : needsPersonalizedQuote
               ? "Contact customer service"
               : price === null
@@ -510,8 +510,9 @@ export default function QuoteCheckoutForm({
                   Shipment categories
                 </legend>
                 <p className="text-sm text-neutral-600">
-                  Select one or more categories. General goods: £6.80/kg + £5
-                  handling. Phones: £30 each. Laptops and iPads: £40 each.
+                      Select one or more categories. General goods use the fixed
+                      UK-to-Nigeria weight rates. Phones: £30 each. Laptops and
+                      iPads: £40 each.
                 </p>
                 <label className="block text-sm font-medium">
                   General goods weight (kg)
@@ -560,8 +561,8 @@ export default function QuoteCheckoutForm({
                   </label>
                 </div>
                 <p className="text-sm font-semibold text-neutral-800">
-                  Current estimate: £{ukGbpEstimate.toFixed(2)}. Final invoice
-                  is calculated in Naira on Lagos arrival.
+                  Current estimate: ₦{ukEstimate.totalNaira.toLocaleString("en-NG")}.
+                  Final invoice is confirmed in Naira on Lagos arrival.
                 </p>
               </fieldset>
             ) : (

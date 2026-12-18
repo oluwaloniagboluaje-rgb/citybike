@@ -210,6 +210,8 @@ export interface OrderClient {
   ukToNigeriaInvoice?: {
     generalGoodsGbp: number;
     handlingFeeGbp: number;
+    generalGoodsNaira?: number;
+    handlingFeeNaira?: number;
     phonesGbp: number;
     laptopsGbp: number;
     ipadsGbp: number;
